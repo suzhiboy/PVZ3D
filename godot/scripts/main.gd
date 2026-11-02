@@ -218,8 +218,12 @@ func _run_test(which: String) -> void:
 			_campaign_expansion_test()
 		"plants":
 			_plants_test()
+		"must_fix":
+			_must_fix_test()
 		"zombies":
 			_zombies_test()
+		"hd_zombie":
+			_hd_zombie_test()
 		"coins":
 			_coins_test()
 		"store":
@@ -344,7 +348,101 @@ func _test_zombie(m: Match, kind: String, lane: int) -> ZombieUnit:
 	return m.zombies[m.zombies.size() - 1]
 
 
+## Regression coverage for the high-priority gameplay fixes.
+func _must_fix_test() -> void:
+	assert(ResourceLoader.exists("res://assets/zombies/normal_zombie_animated.glb"),
+		"the authored basic zombie asset must be present in the project resources")
+
+	var sun_orb := SunOrb.new()
+	sun_orb.landed = true
+	sun_orb.life = 0.01
+	var sun_result := sun_orb.advance(0.02, Vector3.ZERO, false)
+	assert(not sun_result and sun_orb.expired and not sun_orb.collected,
+		"expired sun must disappear without being collected")
+
+	var coin_orb := CoinOrb.new()
+	coin_orb.landed = true
+	coin_orb.life = 0.01
+	var coin_result := coin_orb.advance(0.02, Vector3.ZERO)
+	assert(not coin_result and coin_orb.expired and not coin_orb.collected,
+		"expired coin must disappear without being collected")
+
+	_start_level("back-1", ["lilypad", "wallnut", "pumpkin"])
+	var m := match_ref
+	m.sun = 9000
+	m.cooldowns.clear()
+	var water_cell := Vector2i(5, 2)
+	assert(m.plant_at(water_cell, "lilypad"), "water regression setup must plant lily pad")
+	var water_zombie := _test_zombie(m, "basic", 2)
+	water_zombie.body_x = m.cell_center(water_cell).x - 0.62
+	water_zombie.global_position.x = water_zombie.body_x
+	var pad: PlantUnit = m.pads.get(water_cell)
+	assert(m.plant_in_front(water_zombie) == pad,
+		"a zombie must target an unoccupied lily pad")
+
+	m.cooldowns.clear()
+	m.sun = 9000
+	var pad_sun_before := m.sun
+	m._aim = water_cell
+	assert(m.dig_here(), "lily pad must be diggable")
+	assert(m.sun - pad_sun_before == int(round(25.0 * App.shovel_refund())),
+		"digging a lily pad must refund its cost")
+
+	var dry_cell := Vector2i(5, 1)
+	m.cooldowns.clear()
+	m.sun = 9000
+	assert(m.plant_at(dry_cell, "wallnut"), "shell regression setup must plant wallnut")
+	assert(m.plant_at(dry_cell, "pumpkin"), "shell regression setup must plant pumpkin")
+	m._aim = dry_cell
+	assert(m.dig_here(), "inner plant must be diggable")
+	var shell_sun_before := m.sun
+	assert(m.dig_here(), "pumpkin shell must be diggable")
+	assert(m.sun - shell_sun_before == int(round(125.0 * App.shovel_refund())),
+		"digging a pumpkin must refund its cost")
+
+	print("[must_fix] resource expiry, lily pad targeting, and shovel refunds passed")
+	get_tree().quit()
+
+
 ## Behaviour check for the original plants plus the PVZ2 newcomers.
+func _hd_zombie_test() -> void:
+	var z := ZombieUnit.new()
+	z.setup("basic", 0, Vector3(0.0, 0.02, 0.0), -1.0)
+	z.stun = 999.0
+	add_child(z)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var ap := z.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	assert(ap != null, "HD basic zombie must contain an AnimationPlayer")
+	var clips := ap.get_animation_list()
+	assert(clips.has("Idle") and clips.has("Walk") and clips.has("Eat") and clips.has("Hit") and clips.has("Fall"),
+		"HD zombie is missing one of the five required clips")
+	var idle_name := ap.current_animation
+	z.stun = 0.0
+	await get_tree().process_frame
+	var walk_name := ap.current_animation
+	z.eating = true
+	await get_tree().process_frame
+	var eat_name := ap.current_animation
+	z.eating = false
+	z.damage(1.0)
+	await get_tree().process_frame
+	var hit_name := ap.current_animation
+	z.start_dying()
+	await get_tree().process_frame
+	var fall_name := ap.current_animation
+	print("[hd_zombie] loaded=true clips=", clips, " idle=", idle_name, " walk=", walk_name,
+		" eat=", eat_name, " hit=", hit_name, " fall=", fall_name, " speed=", ap.speed_scale)
+	assert(idle_name == "Idle", "HD zombie should start in Idle")
+	assert(walk_name == "Walk", "HD zombie should switch to Walk while moving")
+	assert(eat_name == "Eat", "HD zombie should switch to Eat while eating")
+	assert(hit_name == "Hit", "HD zombie should trigger Hit on damage")
+	assert(fall_name == "Fall", "HD zombie should trigger Fall on death")
+	z.queue_free()
+	await get_tree().process_frame
+	get_tree().quit()
+
+
 func _plants_test() -> void:
 	var belt := ["sunflower", "peashooter", "pumpkin", "kernelpult", "melonpult", "puffshroom",
 		"sunshroom", "fumeshroom", "hypnoshroom", "iceshroom", "doomshroom", "magnetshroom"]

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>花园防线 3D · 游戏资产清单</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --line:#e3e6ec; --ink:#22262e; --ink2:#5b6472;
+    --accent:#2f6f4f; --accent-soft:#eaf3ee; --warn:#b3541e; --warn-soft:#fdf1e7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 28px 64px;background:var(--bg);color:var(--ink);
+    font:14px/1.65 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1180px;margin:0 auto}
+  h1{font-size:26px;margin:0 0 6px}
+  .sub{color:var(--ink2);margin:0 0 26px;font-size:13px}
+  h2{font-size:18px;margin:34px 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  h3{font-size:15px;margin:22px 0 8px;color:var(--ink2)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:#f1f3f7;color:var(--ink2);font-weight:600;white-space:nowrap;position:sticky;top:0}
+  tr:hover td{background:#fafbfd}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tfoot td{font-weight:600;background:#f6f8fb;border-top:2px solid var(--line)}
+  .tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11.5px;line-height:1.7}
+  .t-prog{background:var(--accent-soft);color:var(--accent)}
+  .t-ext{background:#eaf0fb;color:#26508f}
+  .t-user{background:#f4ebfa;color:#6b3fa0}
+  .t-none{background:#f1f1f3;color:#777}
+  .note{background:var(--warn-soft);border-left:4px solid var(--warn);padding:10px 14px;border-radius:6px;color:#6d3b18;font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0 4px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .kpi b{display:block;font-size:20px;line-height:1.3}
+  .kpi span{color:var(--ink2);font-size:12px}
+  code{background:#f0f2f6;padding:1px 5px;border-radius:4px;font-size:12px}
+  .muted{color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>花园防线 3D · 游戏内资产清单</h1>
+<p class="sub">扫描时间 2026-11-02 · 项目 <code>D:/PVZ3D/godot</code> · Godot 4.7.2 稳定版 · 发行包 <code>build/花园防线3D.exe</code>（172.8 MB）</p>
+
+<div class="grid">
+  <div class="kpi"><b>27 种</b><span>植物模型（全程序化）</span></div>
+  <div class="kpi"><b>12 种</b><span>僵尸模型（11 程序化 + 1 外部 HD）</span></div>
+  <div class="kpi"><b>13 张</b><span>关卡配方（12 主线 + 无尽）</span></div>
+  <div class="kpi"><b>27 个</b><span>音效 + 1 首 BGM</span></div>
+  <div class="kpi"><b>9 个</b><span>自定义着色器</span></div>
+  <div class="kpi"><b>1 个</b><span>外部 GLB（59.6 MB）</span></div>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">一句话结论</h3>
+<p>这个游戏<strong>几乎不含传统美术文件</strong>：庭院、植物、僵尸、投射物全部由 <code>scripts/art.gd</code> 与 <code>scripts/world.gd</code> 在运行时用几何体拼装，磁盘上只有 1 个外部模型（高清普通僵尸 GLB）、27 张 PBR 贴图、27 个程序合成音效、2 个中文字体和 9 个着色器是真正的"文件资产"。代价是<strong>运行时三角面偏高</strong>：一只 HD 普通僵尸 573,975 面，10 只同屏就是 570 万面，是目前唯一的性能风险点。</p>
+</div>
+
+<h2>1. 资产总览（按类别）</h2>
+<div class="card">
+<table>
+<thead><tr><th>类别</th><th>数量</th><th class="n">源文件体积</th><th class="n">导入/打包后</th><th>来源</th><th>是否进发行包</th></tr></thead>
+<tbody>
+<tr><td>外部 3D 模型（GLB）</td><td class="n">1</td><td class="n">59.6 MB</td><td class="n">13.6 MB <span class="muted">.scn</span></td><td><span class="tag t-ext">第三方授权</span> Florenkin / PVZ_3d</td><td>是</td></tr>
+<tr><td>PBR 贴图（basecolor / normal / ORM）</td><td class="n">27</td><td class="n">35.0 MB</td><td class="n">28.4 MB <span class="muted">.ctex</span></td><td><span class="tag t-ext">第三方授权</span> 随 GLB 内嵌导出</td><td>是</td></tr>
+<tr><td>程序化模型（植物 / 僵尸 / 道具）</td><td class="n">46 组</td><td class="n">0 B</td><td class="n">0 B</td><td><span class="tag t-prog">运行时生成</span> <code>art.gd</code></td><td>随脚本进包</td></tr>
+<tr><td>庭院场景（4 种天空）</td><td class="n">1 套</td><td class="n">0 B</td><td class="n">0 B</td><td><span class="tag t-prog">运行时生成</span> <code>world.gd</code></td><td>随脚本进包</td></tr>
+<tr><td>音效 WAV</td><td class="n">26</td><td class="n">915 KB</td><td class="n">252 KB <span class="muted">.sample</span></td><td><span class="tag t-prog">程序合成</span> <code>tools/gen_audio.py</code></td><td>是</td></tr>
+<tr><td>背景音乐 MP3</td><td class="n">1</td><td class="n">2.81 MB</td><td class="n">2.7 MB <span class="muted">.mp3str</span></td><td><span class="tag t-user">用户提供</span>《屋顶上的苦行山》</td><td>是</td></tr>
+<tr><td>字体 OTF</td><td class="n">2</td><td class="n">17.2 MB</td><td class="n">15.7 MB <span class="muted">.fontdata</span></td><td>Noto Sans SC（开源）</td><td>是</td></tr>
+<tr><td>着色器</td><td class="n">9</td><td class="n">40 KB</td><td class="n">—</td><td><span class="tag t-prog">自研</span></td><td>是</td></tr>
+<tr><td>GDScript 脚本</td><td class="n">25</td><td class="n">507 KB</td><td class="n">二进制 token</td><td><span class="tag t-prog">自研</span> 12,002 行</td><td>是</td></tr>
+<tr><td>场景文件</td><td class="n">1</td><td class="n">1 KB</td><td class="n">—</td><td><code>scenes/main.tscn</code></td><td>是</td></tr>
+<tr><td>应用图标</td><td class="n">1</td><td class="n">1 KB</td><td class="n">—</td><td><code>icon.svg</code></td><td>是</td></tr>
+<tr><td>参考卡片 PNG（美术参考）</td><td class="n">35</td><td class="n">—</td><td class="n">—</td><td>官方卡牌抓取</td><td><strong>否</strong>（导出排除 <code>tools/*</code>）</td></tr>
+<tr><td>第三方植物槽位（GLB 占位）</td><td class="n">5</td><td class="n">0 B</td><td class="n">—</td><td><span class="tag t-none">空目录</span> 未接入</td><td>否</td></tr>
+</tbody>
+<tfoot><tr><td>合计（进包资源）</td><td class="n">—</td><td class="n">约 115 MB</td><td class="n">约 61 MB</td><td colspan="2">发行包 172.8 MB = 引擎 ~112 MB + PCK ~61 MB</td></tr></tfoot>
+</table>
+</div>
+
+<h2>2. 3D 模型 · 植物（27 种，全部运行时生成）</h2>
+<div class="card">
+<p class="muted" style="margin-top:0">面数以单株模型计；材质数为该模型用到的独立 ShaderMaterial/StandardMaterial3D 数量（含描边壳）。</p>
+<table>
+<thead><tr><th>ID</th><th>名称</th><th class="n">网格节点</th><th class="n">三角面</th><th class="n">材质</th><th>生成入口</th></tr></thead>
+<tbody>
+<tr><td><code>sunflower</code></td><td>向日葵</td><td class="n">46</td><td class="n">5,692</td><td class="n">13</td><td><code>Art.plant_model()</code></td></tr>
+<tr><td><code>peashooter</code></td><td>豌豆射手</td><td class="n">26</td><td class="n">3,580</td><td class="n">10</td><td>同上</td></tr>
+<tr><td><code>wallnut</code></td><td>坚果墙</td><td class="n">26</td><td class="n">3,180</td><td class="n">11</td><td>同上</td></tr>
+<tr><td><code>snowpea</code></td><td>寒冰射手</td><td class="n">30</td><td class="n">3,700</td><td class="n">12</td><td>同上</td></tr>
+<tr><td><code>repeater</code></td><td>双发豌豆</td><td class="n">29</td><td class="n">4,084</td><td class="n">10</td><td>同上</td></tr>
+<tr><td><code>cherrybomb</code></td><td>樱桃炸弹</td><td class="n">17</td><td class="n">1,884</td><td class="n">8</td><td>同上</td></tr>
+<tr><td><code>potatomine</code></td><td>土豆雷</td><td class="n">22</td><td class="n">1,836</td><td class="n">9</td><td>同上</td></tr>
+<tr><td><code>threepeater</code></td><td>三线射手</td><td class="n">26</td><td class="n">2,386</td><td class="n">9</td><td>同上</td></tr>
+<tr><td><code>chomper</code></td><td>大嘴花</td><td class="n">45</td><td class="n">4,368</td><td class="n">13</td><td>同上</td></tr>
+<tr><td><code>lilypad</code></td><td>睡莲</td><td class="n">19</td><td class="n">1,223</td><td class="n">6</td><td>同上</td></tr>
+<tr><td><code>tallnut</code></td><td>高坚果</td><td class="n">33</td><td class="n">4,000</td><td class="n">11</td><td>同上</td></tr>
+<tr><td><code>jalapeno</code></td><td>火爆辣椒</td><td class="n">10</td><td class="n">776</td><td class="n">6</td><td>同上</td></tr>
+<tr><td><code>squash</code></td><td>窝瓜</td><td class="n">10</td><td class="n">872</td><td class="n">5</td><td>同上</td></tr>
+<tr><td><code>pumpkin</code></td><td>南瓜头</td><td class="n">17</td><td class="n">1,972</td><td class="n">6</td><td>同上</td></tr>
+<tr><td><code>kernelpult</code></td><td>玉米投手</td><td class="n">25</td><td class="n">2,080</td><td class="n">11</td><td>同上</td></tr>
+<tr><td><code>melonpult</code></td><td>西瓜投手</td><td class="n">16</td><td class="n">1,372</td><td class="n">8</td><td>同上</td></tr>
+<tr><td><code>puffshroom</code></td><td>小喷菇</td><td class="n">20</td><td class="n">1,836</td><td class="n">8</td><td>同上</td></tr>
+<tr><td><code>bonkchoy</code></td><td>菜问</td><td class="n">22</td><td class="n">2,264</td><td class="n">10</td><td>同上</td></tr>
+<tr><td><code>snapdragon</code></td><td>火龙草</td><td class="n">17</td><td class="n">1,872</td><td class="n">11</td><td>同上</td></tr>
+<tr><td><code>laserbean</code></td><td>激光豆</td><td class="n">15</td><td class="n">1,860</td><td class="n">9</td><td>同上</td></tr>
+<tr><td><code>blover</code></td><td>三叶草</td><td class="n">11</td><td class="n">1,056</td><td class="n">5</td><td>同上</td></tr>
+<tr><td><code>sunshroom</code></td><td>阳光菇</td><td class="n">28</td><td class="n">1,932</td><td class="n">9</td><td>同上</td></tr>
+<tr><td><code>fumeshroom</code></td><td>大喷菇</td><td class="n">22</td><td class="n">2,256</td><td class="n">11</td><td>同上</td></tr>
+<tr><td><code>hypnoshroom</code></td><td>魅惑菇</td><td class="n">26</td><td class="n">2,172</td><td class="n">9</td><td>同上</td></tr>
+<tr><td><code>iceshroom</code></td><td>寒冰菇</td><td class="n">20</td><td class="n">1,512</td><td class="n">8</td><td>同上</td></tr>
+<tr><td><code>doomshroom</code></td><td>毁灭菇</td><td class="n">20</td><td class="n">1,276</td><td class="n">9</td><td>同上</td></tr>
+<tr><td><code>magnetshroom</code></td><td>磁力菇</td><td class="n">18</td><td class="n">1,656</td><td class="n">10</td><td>同上</td></tr>
+</tbody>
+<tfoot><tr><td colspan="3">27 种合计（每种各一份实例）</td><td class="n">62,697</td><td class="n">—</td><td>平均 2,322 面/株</td></tr></tfoot>
+</table>
+</div>
+
+<h2>3. 3D 模型 · 僵尸（12 种）</h2>
+<div class="card">
+<table>
+<thead><tr><th>ID</th><th>名称</th><th class="n">网格节点</th><th class="n">三角面</th><th class="n">材质</th><th>运行时实际使用的资产</th></tr></thead>
+<tbody>
+<tr><td><code>basic</code></td><td>普通僵尸</td><td class="n">184</td><td class="n">142,668</td><td class="n">27</td><td><strong>HD GLB</strong>（573,975 面 / 23 骨骼 / 5 动画 / 27 贴图），程序模型仅作回退</td></tr>
+<tr><td><code>cone</code></td><td>路障僵尸</td><td class="n">190</td><td class="n">144,444</td><td class="n">30</td><td>程序化（基础体 + 路障配件）</td></tr>
+<tr><td><code>bucket</code></td><td>铁桶僵尸</td><td class="n">193</td><td class="n">145,692</td><td class="n">30</td><td>程序化（+ 铁桶）</td></tr>
+<tr><td><code>flag</code></td><td>旗帜僵尸</td><td class="n">186</td><td class="n">142,716</td><td class="n">29</td><td>程序化（+ 旗帜）</td></tr>
+<tr><td><code>newspaper</code></td><td>报纸僵尸</td><td class="n">192</td><td class="n">142,836</td><td class="n">31</td><td>程序化（+ 报纸，可掉落）</td></tr>
+<tr><td><code>football</code></td><td>橄榄球僵尸</td><td class="n">200</td><td class="n">157,536</td><td class="n">32</td><td>程序化（+ 头盔护甲，最重）</td></tr>
+<tr><td><code>pole</code></td><td>撑杆僵尸</td><td class="n">193</td><td class="n">143,732</td><td class="n">31</td><td>程序化（+ 撑杆）</td></tr>
+<tr><td><code>screendoor</code></td><td>铁门僵尸</td><td class="n">193</td><td class="n">142,876</td><td class="n">30</td><td>程序化（+ 铁门）</td></tr>
+<tr><td><code>balloon</code></td><td>气球僵尸</td><td class="n">190</td><td class="n">143,148</td><td class="n">31</td><td>程序化（+ 气球，可飘越泳池）</td></tr>
+<tr><td><code>dancer</code></td><td>舞王僵尸</td><td class="n">193</td><td class="n">153,196</td><td class="n">31</td><td>程序化（+ 召唤伴舞）</td></tr>
+<tr><td><code>backup</code></td><td>伴舞僵尸</td><td class="n">194</td><td class="n">147,248</td><td class="n">32</td><td>程序化（伴舞变体）</td></tr>
+<tr><td><code>gargantuar</code></td><td>巨人僵尸</td><td class="n">193</td><td class="n">149,900</td><td class="n">32</td><td>程序化（放大骨架 + 电线杆）</td></tr>
+</tbody>
+<tfoot><tr><td colspan="3">12 种程序模型合计</td><td class="n">1,755,992</td><td class="n">—</td><td>平均 146,333 面/只</td></tr></tfoot>
+</table>
+<div class="note" style="margin-top:12px"><strong>性能提示：</strong>僵尸单只面数（14~16 万）远高于植物（约 2 千）。一局后期同屏 10~15 只僵尸时，仅僵尸就贡献 <strong>150~230 万面</strong>；若其中多数为 HD 普通僵尸（57 万面/只），同屏面数会冲到 <strong>500 万+</strong>。建议后续为僵尸增加减面 LOD 或限制 HD 模型同屏数量。</div>
+</div>
+
+<h2>4. 3D 模型 · 道具、投射物与场景</h2>
+<div class="card">
+<table>
+<thead><tr><th>资产</th><th>用途</th><th class="n">网格节点</th><th class="n">三角面</th><th class="n">材质</th><th>生成入口</th></tr></thead>
+<tbody>
+<tr><td>小推车</td><td>每排最后防线</td><td class="n">9</td><td class="n">384</td><td class="n">3</td><td><code>Art.mower_model()</code></td></tr>
+<tr><td>阳光球</td><td>可收集的阳光</td><td class="n">2</td><td class="n">218</td><td class="n">2</td><td><code>Art.sun_model()</code></td></tr>
+<tr><td>豌豆（普通）</td><td>豌豆射手弹药</td><td class="n">1</td><td class="n">112</td><td class="n">1</td><td><code>Art.pea_model(false)</code></td></tr>
+<tr><td>豌豆（冰冻）</td><td>寒冰射手弹药</td><td class="n">2</td><td class="n">224</td><td class="n">2</td><td><code>Art.pea_model(true)</code></td></tr>
+<tr><td>金币</td><td>掉落货币</td><td class="n">6</td><td class="n">466</td><td class="n">4</td><td><code>Art.coin_model()</code></td></tr>
+<tr><td>西瓜 / 玉米</td><td>投手类抛射物</td><td class="n">1</td><td class="n">112</td><td class="n">1</td><td><code>Art.lob_model()</code></td></tr>
+<tr><td>烟雾 / 特效</td><td>爆炸、种植、铲除反馈</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td><code>Art.puff()</code></td></tr>
+</tbody>
+</table>
+
+<h3>庭院场景（<code>WorldBuilder.build()</code>，按天空变体）</h3>
+<table>
+<thead><tr><th>天空 / 关卡类型</th><th>使用关卡</th><th class="n">网格节点</th><th class="n">三角面</th><th class="n">材质</th></tr></thead>
+<tbody>
+<tr><td><code>dawn</code> 清晨</td><td>front-1</td><td class="n">1,074</td><td class="n">68,600</td><td class="n">104</td></tr>
+<tr><td><code>noon</code> 正午</td><td>front-2/3/4/5</td><td class="n">1,074</td><td class="n">68,600</td><td class="n">104</td></tr>
+<tr><td><code>pool</code> 泳池</td><td>back-1 ~ back-5（5 关）</td><td class="n">1,074</td><td class="n">68,600</td><td class="n">104</td></tr>
+<tr><td><code>night</code> 夜晚</td><td>front-6/7</td><td class="n">1,034</td><td class="n">64,120</td><td class="n">101</td></tr>
+</tbody>
+<tfoot><tr><td colspan="2">单一庭院场景（含房屋内外、泳池、街道、栅栏、云、星、植被）</td><td class="n">~1,074</td><td class="n">~68,600</td><td class="n">104</td></tr></tfoot>
+</table>
+<p class="muted">注：由 <code>tools/asset_probe.gd</code> 在无 autoload 模式下探测，门的少量节点未计入，实际值略高于此。</p>
+</div>
+
+<h2>5. 外部导入资产与授权</h2>
+<div class="card">
+<table>
+<thead><tr><th>文件</th><th class="n">体积</th><th>内容</th><th>授权 / 来源</th></tr></thead>
+<tbody>
+<tr><td><code>assets/zombies/normal_zombie_animated.glb</code></td><td class="n">59.6 MB</td><td>573,975 三角面 · 23 骨骼 · 5 段动画（Idle / Walk / Eat / Hit / Fall）· 23 材质 · 27 张内嵌贴图</td><td><span class="tag t-ext">作者授权本项目使用</span> Florenkin / <code>PVZ_3d</code>，署名见 <code>normal_zombie_CREDITS.md</code>；限本项目、非商用，禁止再分发</td></tr>
+<tr><td>27 张 <code>*.png</code> 贴图</td><td class="n">35.0 MB</td><td>9 个材质组 × 3 张（basecolor / normal / ORM）</td><td>同上</td></tr>
+<tr><td><code>audio/music/theme.mp3</code></td><td class="n">2.81 MB</td><td>《屋顶上的苦行山》，循环 BGM</td><td><span class="tag t-user">用户提供</span></td></tr>
+<tr><td><code>fonts/NotoSansSC*.otf</code></td><td class="n">17.2 MB</td><td>中文字体（常规 + 粗体）</td><td>SIL Open Font License</td></tr>
+<tr><td><code>assets/third_party/pvz/polyjo/</code></td><td class="n">0 B</td><td>预留 5 个植物 GLB 槽位（sunflower / peashooter / wallnut / snowpea / repeater）</td><td><span class="tag t-none">未接入</span> 文件缺失时自动回退程序化模型</td></tr>
+</tbody>
+</table>
+
+<h3>HD 僵尸贴图明细（9 组 × 3 张）</h3>
+<table>
+<thead><tr><th>材质组</th><th class="n">basecolor</th><th class="n">normal</th><th class="n">ORM</th><th class="n">小计</th></tr></thead>
+<tbody>
+<tr><td>Skin_sage_mottled（皮肤）</td><td class="n">4.38 MB</td><td class="n">7.25 MB</td><td class="n">0.48 MB</td><td class="n">12.11 MB</td></tr>
+<tr><td>Trousers_indigo_denim（裤子）</td><td class="n">1.22 MB</td><td class="n">1.92 MB</td><td class="n">0.19 MB</td><td class="n">3.33 MB</td></tr>
+<tr><td>Lapel_brown_twill（翻领）</td><td class="n">1.22 MB</td><td class="n">1.92 MB</td><td class="n">0.16 MB</td><td class="n">3.30 MB</td></tr>
+<tr><td>Jacket_worn_brown_twill（夹克）</td><td class="n">1.20 MB</td><td class="n">1.92 MB</td><td class="n">0.24 MB</td><td class="n">3.36 MB</td></tr>
+<tr><td>Shirt_aged_ivory_cotton（衬衫）</td><td class="n">1.44 MB</td><td class="n">1.91 MB</td><td class="n">0.21 MB</td><td class="n">3.56 MB</td></tr>
+<tr><td>Tie_faded_brick_red（领带）</td><td class="n">1.25 MB</td><td class="n">1.91 MB</td><td class="n">0.20 MB</td><td class="n">3.36 MB</td></tr>
+<tr><td>Shin_sage_green（小腿）</td><td class="n">1.10 MB</td><td class="n">1.81 MB</td><td class="n">0.20 MB</td><td class="n">3.11 MB</td></tr>
+<tr><td>Shoes_scuffed_brown_leather（鞋）</td><td class="n">1.07 MB</td><td class="n">1.69 MB</td><td class="n">0.23 MB</td><td class="n">2.99 MB</td></tr>
+<tr><td>Eyeballs_yellowed_ivory（眼球）</td><td class="n">0.32 MB</td><td class="n">0.46 MB</td><td class="n">0.07 MB</td><td class="n">0.85 MB</td></tr>
+</tbody>
+<tfoot><tr><td>合计 27 张</td><td class="n">13.20 MB</td><td class="n">19.79 MB</td><td class="n">1.98 MB</td><td class="n">34.97 MB</td></tr></tfoot>
+</table>
+</div>
+
+<h2>6. 音频资产（27 个，全部 22050 Hz 单声道）</h2>
+<div class="card">
+<table>
+<thead><tr><th>文件</th><th class="n">时长</th><th class="n">大小</th><th>触发场景</th><th>来源</th></tr></thead>
+<tbody>
+<tr><td><code>chimney.wav</code></td><td class="n">2.85 s</td><td class="n">123 KB</td><td>烟囱内部爬行 / 环境音</td><td>程序合成</td></tr>
+<tr><td><code>wind.wav</code></td><td class="n">8.00 s</td><td class="n">345 KB</td><td>环境风声（循环）</td><td>程序合成</td></tr>
+<tr><td><code>wave.wav</code></td><td class="n">0.95 s</td><td class="n">41 KB</td><td>大波僵尸来袭提示</td><td>程序合成</td></tr>
+<tr><td><code>lose.wav</code></td><td class="n">1.30 s</td><td class="n">56 KB</td><td>关卡失败</td><td>程序合成</td></tr>
+<tr><td><code>win.wav</code></td><td class="n">0.95 s</td><td class="n">41 KB</td><td>关卡胜利</td><td>程序合成</td></tr>
+<tr><td><code>explode.wav</code></td><td class="n">0.95 s</td><td class="n">41 KB</td><td>樱桃炸弹 / 毁灭菇爆炸</td><td>程序合成</td></tr>
+<tr><td><code>mower.wav</code></td><td class="n">0.85 s</td><td class="n">37 KB</td><td>小推车启动碾压</td><td>程序合成</td></tr>
+<tr><td><code>groan1/2/3.wav</code></td><td class="n">0.66 / 0.70 / 0.60 s</td><td class="n">28 / 30 / 26 KB</td><td>僵尸呻吟（3 种随机）</td><td>程序合成</td></tr>
+<tr><td><code>door_open.wav</code></td><td class="n">0.47 s</td><td class="n">20 KB</td><td>打开房屋 / 栅栏门</td><td>程序合成</td></tr>
+<tr><td><code>door_close.wav</code></td><td class="n">0.30 s</td><td class="n">13 KB</td><td>关门</td><td>程序合成</td></tr>
+<tr><td><code>plant.wav</code></td><td class="n">0.30 s</td><td class="n">13 KB</td><td>种植植物</td><td>程序合成</td></tr>
+<tr><td><code>chomp.wav</code> / <code>shove.wav</code></td><td class="n">0.26 s</td><td class="n">11 KB ×2</td><td>僵尸啃食 / 推挤</td><td>程序合成</td></tr>
+<tr><td><code>coin.wav</code></td><td class="n">0.24 s</td><td class="n">10 KB</td><td>拾取金币</td><td>程序合成</td></tr>
+<tr><td><code>dig.wav</code></td><td class="n">0.22 s</td><td class="n">10 KB</td><td>铲除植物</td><td>程序合成</td></tr>
+<tr><td><code>freeze.wav</code> / <code>sun.wav</code> / <code>step_water.wav</code></td><td class="n">0.20 s</td><td class="n">9 KB ×3</td><td>冰冻 / 收阳光 / 涉水脚步</td><td>程序合成</td></tr>
+<tr><td><code>deny.wav</code></td><td class="n">0.17 s</td><td class="n">7 KB</td><td>操作不可用（阳光不足等）</td><td>程序合成</td></tr>
+<tr><td><code>select.wav</code></td><td class="n">0.12 s</td><td class="n">5 KB</td><td>选中卡片 / UI 焦点</td><td>程序合成</td></tr>
+<tr><td><code>shoot.wav</code></td><td class="n">0.11 s</td><td class="n">5 KB</td><td>豌豆发射</td><td>程序合成</td></tr>
+<tr><td><code>step_grass.wav</code></td><td class="n">0.10 s</td><td class="n">4 KB</td><td>草地脚步</td><td>程序合成</td></tr>
+<tr><td><code>click.wav</code></td><td class="n">0.09 s</td><td class="n">4 KB</td><td>按钮点击</td><td>程序合成</td></tr>
+<tr><td><code>hit.wav</code> / <code>step_wood.wav</code></td><td class="n">0.08 s</td><td class="n">3.5 KB ×2</td><td>命中反馈 / 木地板脚步</td><td>程序合成</td></tr>
+<tr><td><code>music/theme.mp3</code></td><td class="n">循环</td><td class="n">2.81 MB</td><td>背景音乐</td><td>用户提供</td></tr>
+</tbody>
+<tfoot><tr><td>26 个 WAV + 1 首 BGM</td><td class="n">21.2 s（WAV）</td><td class="n">3.70 MB</td><td colspan="2">全部由 <code>tools/gen_audio.py</code> 纯标准库合成，无版权风险</td></tr></tfoot>
+</table>
+</div>
+
+<h2>7. 着色器、字体与代码资产</h2>
+<div class="card">
+<table>
+<thead><tr><th>文件</th><th>类型</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>shaders/toon.gdshader</code></td><td>3D 主材质</td><td>卡通分层 + 边缘光 + 描边参数（植物、僵尸、场景通用）</td></tr>
+<tr><td><code>shaders/toon_alpha.gdshader</code></td><td>3D 透明材质</td><td>透明/半透版本（气球、烟雾、水面泡沫）</td></tr>
+<tr><td><code>shaders/grass.gdshader</code></td><td>地面</td><td>草地纹理与风摆</td></tr>
+<tr><td><code>shaders/water.gdshader</code></td><td>水面</td><td>泳池波动与反射</td></tr>
+<tr><td><code>shaders/grade.gdshader</code></td><td>后处理</td><td>调色 / ACES 色调映射</td></tr>
+<tr><td><code>shaders/vignette.gdshader</code></td><td>后处理</td><td>暗角</td></tr>
+<tr><td><code>shaders/gradient.gdshader</code></td><td>UI / 2D</td><td>UI 渐变背景</td></tr>
+<tr><td><code>shaders/grid.gdshader</code></td><td>地面</td><td>种植格网格线</td></tr>
+<tr><td><code>shaders/highlight.gdshader</code></td><td>3D 反馈</td><td>可放置高亮 / 选中描边</td></tr>
+<tr><td><code>fonts/NotoSansSC.otf</code>（8.5 MB）+ <code>-Bold.otf</code>（8.7 MB）</td><td>字体</td><td>全中文 UI，无位图字体；打包后 15.7 MB，是仅次于 GLB 的第二大资产</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. 数据与关卡内容</h2>
+<div class="card">
+<table>
+<thead><tr><th>数据资产</th><th class="n">数量</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>植物配方 <code>Data.PLANTS</code></td><td class="n">27</td><td>阳光成本、冷却、血量、伤害、射速等</td></tr>
+<tr><td>僵尸配方 <code>Data.ZOMBIES</code></td><td class="n">12</td><td>血量、速度、啃食伤害、特殊能力</td></tr>
+<tr><td>主线关卡 <code>Data.LEVELS</code></td><td class="n">12</td><td>前院 7 关 + 后院泳池 5 关，含波次脚本与出怪表</td></tr>
+<tr><td>无尽模式</td><td class="n">1</td><td><code>ENDLESS</code> + 12 档强度递增的 <code>COIN_TABLE</code> 权重</td></tr>
+<tr><td>院子布局</td><td class="n">2</td><td><code>FRONT</code>（前院 9×5）/ <code>BACK</code>（后院含泳池 2 条水道）</td></tr>
+<tr><td>卡片图标</td><td class="n">27</td><td>由 <code>scripts/ui/plant_icon.gd</code> 用 Control 节点实时绘制，无位图</td></tr>
+<tr><td>图鉴 / 商店 / 菜单</td><td class="n">6 个 UI 模块</td><td><code>almanac / menu / menu_tomb / seed_chooser / store / hud</code>，全部代码绘制</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>9. 体积与优化建议</h2>
+<div class="card">
+<table>
+<thead><tr><th>项</th><th class="n">体积</th><th>占比（PCK 内）</th><th>建议</th></tr></thead>
+<tbody>
+<tr><td>HD 僵尸 GLB + 27 贴图</td><td class="n">42 MB</td><td class="n">69%</td><td>贴图降至 1024（normal 目前 2K 占 19.8 MB）、为模型加 LOD1/LOD2</td></tr>
+<tr><td>中文字体 2 份 OTF</td><td class="n">15.7 MB</td><td class="n">26%</td><td>按需裁剪字符集（常用 3500 字）可降到 3~5 MB</td></tr>
+<tr><td>BGM</td><td class="n">2.7 MB</td><td class="n">4%</td><td>可接受</td></tr>
+<tr><td>音效 + 脚本 + 场景 + 着色器</td><td class="n">&lt;1 MB</td><td class="n">1%</td><td>—</td></tr>
+</tbody>
+<tfoot><tr><td>PCK 资源合计（估）</td><td class="n">~61 MB</td><td class="n">100%</td><td>发行包 172.8 MB（含 Godot 运行时 ~112 MB）</td></tr></tfoot>
+</table>
+<div class="note" style="margin-top:12px">
+<strong>风险与待办：</strong><br>
+1. 运行时面数：HD 僵尸 57 万面/只，建议加 LOD 或限制同屏数量（当前开关：<code>zombie_unit.gd</code> 顶部 <code>HD_BASIC_ENABLED</code>）。<br>
+2. 字体未裁剪，占包体 26%。<br>
+3. <code>assets/third_party/pvz/polyjo/</code> 的 5 个植物槽位仍为空，接入外部模型前需先确认许可证（CC BY-NC）与署名。<br>
+4. 仓库中 35 张官方卡牌参考 PNG 位于 <code>godot/tools/model-ref/out/</code>，已被导出规则排除，但请勿随包分发。<br>
+5. 音效与 BGM 来源：WAV 全部程序合成无版权风险；BGM 由用户提供，商用前需确认授权。
+</div>
+</div>
+
+<p class="muted" style="margin-top:26px">数据来源：<code>tools/asset_probe.gd</code>（Godot headless 运行时实测面数/材质数）、文件系统扫描、<code>export_presets.cfg</code> 导出规则。重新生成命令：<br>
+<code>godot --headless --path godot --script res://tools/asset_probe.gd</code></p>
+
+</div>
+</body>
+</html>

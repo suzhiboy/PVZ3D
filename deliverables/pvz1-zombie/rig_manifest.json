@@ -1,0 +1,76 @@
+{
+  "asset": "PVZ1_Normal_Zombie_Animated_Florenkin",
+  "source_model": "normal_zombie by Florenkin / PVZ_3d",
+  "source_permission": "用户确认已获作者许可；详见 CREDITS.md",
+  "pipeline": "Blender 5.2.3 + Blender MCP addon socket (port 9876)",
+  "mesh": {
+    "objects_joined_for_skinning": 265,
+    "source_vertices": 287614,
+    "triangles": 573975,
+    "materials": 23,
+    "embedded_textures": 27,
+    "external_dependencies": 0
+  },
+  "rig": {
+    "name": "ZombieRig",
+    "bones": 23,
+    "deform_bones": 22,
+    "skin_method": "deterministic body-region and nearest-bone-segment weights; component-based rigid constraints for shoes, hands and small details",
+    "automatic_heat_weights": "failed on the non-manifold multi-part mesh; replaced with the deterministic weights",
+    "max_influences": 2
+  },
+  "animations": {
+    "Idle": {
+      "frames": [
+        1,
+        97
+      ],
+      "fps": 24,
+      "seconds": 4.0,
+      "loop": true
+    },
+    "Walk": {
+      "frames": [
+        1,
+        33
+      ],
+      "fps": 24,
+      "seconds": 1.3333333333,
+      "loop": true
+    },
+    "Eat": {
+      "frames": [
+        1,
+        49
+      ],
+      "fps": 24,
+      "seconds": 2.0,
+      "loop": true
+    },
+    "Hit": {
+      "frames": [
+        1,
+        17
+      ],
+      "fps": 24,
+      "seconds": 0.6666666667,
+      "loop": false
+    },
+    "Fall": {
+      "frames": [
+        1,
+        55
+      ],
+      "fps": 24,
+      "seconds": 2.25,
+      "loop": false
+    }
+  },
+  "outputs": {
+    "blend": "PVZ1_Normal_Zombie_Florenkin_rigged.blend",
+    "glb": "PVZ1_Normal_Zombie_Animated_Florenkin.glb",
+    "glb_size_bytes": 59588204,
+    "glb_sha256": "5d69f57c5369e7bd1a767e977ec089bf76e2d2846f40c8d88b1c880cb4352ab4",
+    "blend_sha256": "18afa8e668ee5f7530e0a03e5c3ae70ac06b94c5a2476e41822da8282bd430fc"
+  }
+}

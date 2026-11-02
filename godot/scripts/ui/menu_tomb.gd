@@ -256,15 +256,17 @@ func _lift(item: Dictionary, on: bool) -> void:
 	var label: MeshInstance3D = item["label"]
 	var glow: MeshInstance3D = item["glow"]
 	var base: Vector3 = item["base"]
+	var label_base: Vector3 = item["label_base"] if item.has("label_base") else base + Vector3(0, 0, 0.019)
 	glow.visible = on
 	var dz := 0.035 if on else 0.0
 	plate.position = base + Vector3(0, 0, dz)
-	label.position = base + Vector3(0, 0, dz + 0.019)
+	label.position = label_base + Vector3(0, 0, dz)
 	if on:
 		App.sfx("click", -14.0)
 
 
 func _activate(item: Dictionary) -> void:
+	_set_hover({})
 	App.sfx("click", -3.0)
 	if bool(item.get("locked", false)):
 		App.sfx("deny", -3.0)
@@ -273,11 +275,9 @@ func _activate(item: Dictionary) -> void:
 		"level":
 			level_chosen.emit(str(item["id"]))
 		"page_prev":
-			_set_hover({})
 			_page = maxi(0, _page - 1)
 			refresh()
 		"page_next":
-			_set_hover({})
 			_page = mini(level_page_count(Data.LEVELS.size()) - 1, _page + 1)
 			refresh()
 		"endless":
@@ -436,7 +436,7 @@ func _plate(kind: String, id: String, pos: Vector3, size: Vector3, depth_offset 
 
 	var item := {
 		"kind": kind, "id": id, "body": body, "plate": plate, "label": label,
-		"glow": glow, "base": pos, "locked": false,
+		"glow": glow, "base": pos, "label_base": label.position, "locked": false,
 	}
 	_items.append(item)
 	return item

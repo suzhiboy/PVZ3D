@@ -4,6 +4,12 @@ extends AnimatableBody3D
 ## A zombie. Match drives tick(); this node owns the walk/eat/die animation.
 
 const GRAVITY := 12.0
+const HD_ZOMBIE_PATH := "res://assets/zombies/normal_zombie_animated.glb"
+const HD_ZOMBIE_SCALE := 0.69
+const HD_BASIC_ENABLED := true
+
+static var _hd_scene_cache: PackedScene
+static var _hd_scene_tried := false
 
 signal died
 
@@ -35,6 +41,9 @@ var flying := 0.0
 var smashing := false
 
 var rig: Art.ZombieRig
+var hd_model: Node3D
+var hd_anim: AnimationPlayer
+var hd_hit_lock := 0.0
 var _flash := 0.0
 var _chomp_t := 0.0
 var _gear_lost := false
@@ -73,7 +82,7 @@ func setup(p_kind: String, p_lane: int, pos: Vector3, p_dir: float) -> void:
 	cs.position = Vector3(0, 0.78, 0)
 	add_child(cs)
 
-	rig = Art.zombie_model(kind)
+	rig = _build_visual(kind)
 	add_child(rig.root)
 
 	vault_left = int(def.get("vault", 0))
@@ -91,6 +100,106 @@ func setup(p_kind: String, p_lane: int, pos: Vector3, p_dir: float) -> void:
 		dps = 0.0
 
 
+func _build_visual(p_kind: String) -> Art.ZombieRig:
+	# The authored normal zombie is a single high-detail skinned mesh. Only the
+	# ordinary "basic" variant opts in; gear variants keep the procedural shell
+	# so their existing attachment/drop behaviour remains untouched.
+	if HD_BASIC_ENABLED and p_kind == "basic":
+		var scene := _hd_scene()
+		if scene != null:
+			var visual := Art.ZombieRig.new()
+			var root := Node3D.new()
+			root.name = "HDVisualRoot"
+			visual.root = root
+			hd_model = scene.instantiate() as Node3D
+			hd_model.name = "HDNormalZombie"
+			hd_model.rotation.y = PI * 0.5
+			hd_model.scale = Vector3.ONE * HD_ZOMBIE_SCALE
+			root.add_child(hd_model)
+			_collect_hd_meshes(hd_model, visual.parts)
+			hd_anim = hd_model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if hd_anim == null:
+				root.free()
+				return Art.zombie_model(p_kind)
+			_setup_hd_animation()
+			return visual
+	return Art.zombie_model(p_kind)
+
+
+func _hd_scene() -> PackedScene:
+	if not _hd_scene_tried:
+		_hd_scene_tried = true
+		if ResourceLoader.exists(HD_ZOMBIE_PATH):
+			_hd_scene_cache = load(HD_ZOMBIE_PATH) as PackedScene
+	return _hd_scene_cache
+
+
+func _collect_hd_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mi.extra_cull_margin = 0.5
+			out.append(mi)
+		_collect_hd_meshes(child, out)
+
+
+func _setup_hd_animation() -> void:
+	if hd_anim == null:
+		return
+	for clip_name in ["Idle", "Walk", "Eat"]:
+		var clip := hd_anim.get_animation(clip_name)
+		if clip != null:
+			clip.loop_mode = Animation.LOOP_LINEAR
+	for clip_name in ["Hit", "Fall"]:
+		var clip := hd_anim.get_animation(clip_name)
+		if clip != null:
+			clip.loop_mode = Animation.LOOP_NONE
+	hd_anim.animation_finished.connect(_on_hd_animation_finished)
+	hd_anim.speed_scale = 1.0
+	hd_anim.play("Idle", 0.0)
+
+
+func _play_hd(clip_name: String, blend := 0.18) -> void:
+	if hd_anim == null or not hd_anim.has_animation(clip_name):
+		return
+	if hd_anim.current_animation == clip_name:
+		return
+	hd_anim.play(clip_name, blend)
+
+
+func _update_hd_animation(speed_now: float) -> void:
+	if hd_anim == null or dying > 0.0:
+		return
+	if hd_hit_lock > 0.0:
+		return
+	if eating:
+		_play_hd("Eat")
+		hd_anim.speed_scale = 1.0
+	elif speed_now > 0.0 or charmed:
+		_play_hd("Walk")
+		hd_anim.speed_scale = clampf(speed_now / 0.44, 0.35, 1.15)
+	else:
+		_play_hd("Idle")
+		hd_anim.speed_scale = 1.0
+
+
+func _on_hd_animation_finished(clip_name: StringName) -> void:
+	if clip_name == &"Hit":
+		hd_hit_lock = 0.0
+
+
+func _play_hd_hit() -> void:
+	if hd_anim == null or dying > 0.0 or hd_hit_lock > 0.0:
+		return
+	hd_hit_lock = 0.62
+	hd_anim.speed_scale = 1.0
+	if hd_anim.current_animation == "Hit":
+		hd_anim.seek(0.0, true)
+	else:
+		hd_anim.play("Hit", 0.06)
+
+
 func _process(delta: float) -> void:
 	if rig == null:
 		return
@@ -98,6 +207,8 @@ func _process(delta: float) -> void:
 		_flash -= delta
 		if _flash <= 0.0:
 			_clear_flash()
+	if hd_hit_lock > 0.0:
+		hd_hit_lock = maxf(0.0, hd_hit_lock - delta)
 
 	if dead:
 		return
@@ -105,6 +216,18 @@ func _process(delta: float) -> void:
 	var speed_now := 0.0
 	if dying <= 0.0 and stun <= 0.0:
 		speed_now = speed * (0.42 if frozen > 0.0 else 1.0)
+	if hd_anim != null:
+		_update_hd_animation(speed_now)
+		if flying > 0.0 and dying <= 0.0:
+			rig.root.position.y = flying + sin(phase * 2.4) * 0.09
+		if charmed and dying <= 0.0:
+			_apply_charm()
+		elif freezing() and dying <= 0.0:
+			_apply_freeze()
+		elif _flash <= 0.0:
+			_clear_flash()
+		return
+
 	var swing := sin(phase) * (0.5 if speed_now > 0.0 else 0.16)
 	if rig.hip_l:
 		rig.hip_l.rotation.x = swing
@@ -138,7 +261,9 @@ func tick(delta: float, m) -> void:
 	if dying > 0.0:
 		dying -= delta
 		_death_t += delta
-		if rig.root:
+		# The authored Fall clip already animates the root bone. Do not add the
+		# procedural root tumble on top of it.
+		if rig.root and hd_anim == null:
 			rig.root.rotation.z = -1.55 * clamp(_death_t / 0.55, 0.0, 1.0)
 			rig.root.position.y = -0.35 * clamp((_death_t - 0.4) / 0.5, 0.0, 1.0)
 		if dying <= 0.0:
@@ -322,6 +447,8 @@ func damage(amount: float, crit := false, ignore_armor := false) -> void:
 	if amount > 0.0:
 		hp -= amount
 	_update_gear()
+	if hd_anim != null and dying <= 0.0:
+		_play_hd_hit()
 	_flash = 0.09
 	if dying <= 0.0:
 		_apply_flash()
@@ -385,6 +512,11 @@ func start_dying(instant := false) -> void:
 	_death_t = 0.0
 	eating = false
 	collision_layer = 0
+	if hd_anim != null and not instant:
+		hd_hit_lock = 0.0
+		# Keep the original 0.6 s corpse lifetime while still reaching the ground.
+		hd_anim.speed_scale = 3.4
+		hd_anim.play("Fall", 0.05)
 	died.emit()
 	App.sfx_at("groan3", global_position + Vector3(0, 1.2, 0), -6.0, randf_range(0.8, 1.0))
 
