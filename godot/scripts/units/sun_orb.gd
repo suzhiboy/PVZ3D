@@ -9,6 +9,7 @@ var vy := 1.4
 var landed := false
 var life := 13.0
 var collected := false
+var expired := false
 var _t := 0.0
 var _halo: MeshInstance3D
 var _core: MeshInstance3D
@@ -16,6 +17,8 @@ var _core: MeshInstance3D
 
 func setup(pos: Vector3, from_plant := false, p_value := 25) -> void:
 	value = p_value
+	collected = false
+	expired = false
 	position = pos
 	vy = 0.9 if from_plant else 1.7
 	var model := Art.sun_model()
@@ -47,14 +50,17 @@ func _process(delta: float) -> void:
 			landed = true
 
 
-## Returns true when this orb should be consumed.
+## Returns true only when the player reaches this orb. Expiry is reported via
+## `expired` so it can never be mistaken for a collection.
 func advance(delta: float, player_pos: Vector3, magnet: bool) -> bool:
-	if collected:
+	if collected or expired:
 		return false
 	if landed:
 		life -= delta
 		if life <= 0.0:
-			return true
+			expired = true
+			queue_free()
+			return false
 	var to_player := player_pos - global_position
 	to_player.y = 0.0
 	var dist := to_player.length()

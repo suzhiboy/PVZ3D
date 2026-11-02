@@ -346,6 +346,7 @@ func dig_here() -> bool:
 	var sh = shells.get(_aim)
 	if sh != null and is_instance_valid(sh):
 		shells.erase(_aim)
+		_refund_shovel(sh)
 		sh.die("dug")
 		App.sfx_at("dig", sh.global_position, -3.0)
 		player.play_trowel(false)
@@ -354,6 +355,7 @@ func dig_here() -> bool:
 	var pad = pads.get(_aim)
 	if pad != null and is_instance_valid(pad):
 		pads.erase(_aim)
+		_refund_shovel(pad)
 		pad.die()
 		App.sfx_at("dig", pad.global_position, -3.0)
 		player.play_trowel(false)
@@ -362,12 +364,21 @@ func dig_here() -> bool:
 	return false
 
 
+func _refund_shovel(p: PlantUnit) -> void:
+	var back := int(round(float(Data.plant(p.kind)["cost"]) * App.shovel_refund()))
+	if back <= 0:
+		return
+	sun += back
+	stat_sun += back
+	sun_changed.emit(sun)
+
+
 func collect_nearby() -> bool:
 	var eye := player.eye_position()
 	var best: SunOrb = null
 	var best_d := 99.0
 	for s in suns:
-		if not is_instance_valid(s) or s.collected:
+		if not is_instance_valid(s) or s.collected or s.expired:
 			continue
 		var d: float = s.global_position.distance_to(eye)
 		if d > 9.0:
@@ -472,6 +483,20 @@ func plant_in_front(z: ZombieUnit) -> PlantUnit:
 		if ahead2 < best_d:
 			best_d = ahead2
 			best = sh2
+	# An unoccupied lily pad is still a plant and must be eaten before the
+	# zombie can cross that water cell.
+	for key in pads.keys():
+		if plants.has(key) or shells.has(key):
+			continue
+		var pad: PlantUnit = pads[key]
+		if pad == null or not is_instance_valid(pad) or pad.dead or pad.row != z.lane:
+			continue
+		var ahead3 := (pad.global_position.x - z.global_position.x) * dir
+		if ahead3 < -0.05 or ahead3 > 0.8:
+			continue
+		if ahead3 < best_d:
+			best_d = ahead3
+			best = pad
 	return best
 
 
@@ -874,7 +899,7 @@ func _drop_coins(z: ZombieUnit) -> void:
 func _update_coins(delta: float) -> void:
 	var feet: Vector3 = player.global_position
 	for c in coins:
-		if not is_instance_valid(c) or c.collected:
+		if not is_instance_valid(c) or c.collected or c.expired:
 			continue
 		if c.advance(delta, feet):
 			_collect_coin(c)
@@ -896,7 +921,7 @@ func _collect_coin_in_view() -> bool:
 	var best: CoinOrb = null
 	var best_d := 99.0
 	for c in coins:
-		if not is_instance_valid(c) or c.collected:
+		if not is_instance_valid(c) or c.collected or c.expired:
 			continue
 		var d: float = c.global_position.distance_to(eye)
 		if d > 9.0:
@@ -1185,7 +1210,7 @@ func _update_suns(delta: float) -> void:
 
 	var eye := player.eye_position()
 	for s in suns:
-		if not is_instance_valid(s) or s.collected:
+		if not is_instance_valid(s) or s.collected or s.expired:
 			continue
 		if s.advance(delta, eye, true):
 			_collect(s)
@@ -1228,12 +1253,12 @@ func _cleanup() -> void:
 	peas = alive_p
 	var alive_s: Array = []
 	for s in suns:
-		if is_instance_valid(s) and not s.collected:
+		if is_instance_valid(s) and not s.collected and not s.expired:
 			alive_s.append(s)
 	suns = alive_s
 	var alive_c: Array = []
 	for c in coins:
-		if is_instance_valid(c) and not c.collected:
+		if is_instance_valid(c) and not c.collected and not c.expired:
 			alive_c.append(c)
 	coins = alive_c
 	for key in plants.keys():

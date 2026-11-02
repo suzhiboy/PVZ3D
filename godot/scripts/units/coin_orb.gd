@@ -8,6 +8,7 @@ var value := 1
 var collected := false
 var landed := false
 var life := 24.0
+var expired := false
 var _vel := Vector3.ZERO
 var _bounces := 0
 var _pulled := false
@@ -17,6 +18,8 @@ var _spark: MeshInstance3D
 
 func setup(pos: Vector3, worth := 1) -> void:
 	value = worth
+	collected = false
+	expired = false
 	global_position = pos
 	var model := Art.coin_model()
 	add_child(model)
@@ -58,14 +61,16 @@ func _process(delta: float) -> void:
 			visible = fmod(life, 0.22) > 0.08
 
 
-## 返回 true 表示应该移除（被吸走或超时消失）。
+## 返回 true 表示被玩家吸走；超时通过 `expired` 单独表示。
 func advance(delta: float, player_pos: Vector3) -> bool:
-	if collected:
+	if collected or expired:
 		return false
 	if landed:
 		life -= delta
 		if life <= 0.0:
-			return true
+			expired = true
+			queue_free()
+			return false
 	var to := player_pos - global_position
 	to.y = 0.0
 	var d := to.length()
