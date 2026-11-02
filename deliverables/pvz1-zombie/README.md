@@ -34,8 +34,8 @@
 
 ## 署名与授权
 
-模型作者：**Florenkin**  
-来源：<https://github.com/Florenkin/PVZ_3d>，路径 `assets/3D/normal_zombie`  
+模型作者：**Florenkin**
+来源：<https://github.com/Florenkin/PVZ_3d>，路径 `assets/3D/normal_zombie`
 授权说明：用户确认已获得作者许可用于本项目。源仓库没有 LICENSE 文件，因此本项目不外推为开源；
 对外展示、再分发或商业使用前需再次获得作者书面许可。保留 “Model by Florenkin / PVZ_3d” 署名。
 
