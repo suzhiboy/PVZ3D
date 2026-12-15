@@ -17,6 +17,7 @@ uniform float gloss : hint_range(0.0, 1.0) = 0.05;
 uniform float pigment : hint_range(0.0, 0.12) = 0.035;
 
 varying vec3 wpos;
+varying vec3 tint;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(233.34, 451.21));
@@ -36,6 +37,8 @@ float soft_noise(vec2 p) {
 }
 
 void vertex() {
+	// Batched parts carry sRGB paint in the vertex color.
+	tint = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -48,7 +51,7 @@ void fragment() {
 	// a plastic surface. Kept subtle so silhouettes and readability survive.
 	float wash = soft_noise(wpos.xz * 1.35 + wpos.y * 1.1) - 0.5;
 	float grain = soft_noise(wpos.xz * 7.0 + wpos.y * 3.0) - 0.5;
-	vec3 painted = albedo.rgb * (1.0 + wash * pigment + grain * pigment * 0.35);
+	vec3 painted = albedo.rgb * tint * (1.0 + wash * pigment + grain * pigment * 0.35);
 
 	ALBEDO = clamp(painted, vec3(0.0), vec3(1.0));
 	ROUGHNESS = roughness;
@@ -56,7 +59,7 @@ void fragment() {
 	SPECULAR = 0.2;
 	// No ALPHA here: transparent materials use toon_alpha.gdshader so walls
 	// keep writing depth and interiors stay hidden.
-	EMISSION = rim_color.rgb * rim * rim_amount + albedo.rgb * glow;
+	EMISSION = rim_color.rgb * rim * rim_amount * (0.17 + ALBEDO * 0.78) + ALBEDO * glow;
 }
 
 void light() {
@@ -67,7 +70,7 @@ void light() {
 	// Blend the cel step with a smooth ramp. The result keeps the hand-drawn
 	// banding but loses the harsh "stacked paper" transitions.
 	float stepped = floor(w * bands + 0.5) / bands;
-	float shaped = mix(stepped, smoothstep(0.0, 1.0, w), 0.32);
+	float shaped = mix(stepped, smoothstep(0.0, 1.0, w), 0.69);
 
 	// Cool sky bounce on the shadow side, warm sun on the lit side.
 	vec3 light_tint = mix(vec3(0.82, 0.9, 1.0), vec3(1.05, 1.0, 0.91),

@@ -43,6 +43,7 @@ func build(sky: String) -> void:
 	_street()
 	_fences()
 	_scenery()
+	preload("res://scripts/garden_scenery.gd").decorate(self)
 	_props()
 	if night:
 		_stars()
@@ -106,11 +107,11 @@ func _environment(sky: String) -> void:
 	sun.directional_shadow_max_distance = 64.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_fade_start = 0.78
-	sun.shadow_bias = 0.025
-	sun.shadow_normal_bias = 1.1
+	sun.shadow_bias = 0.15
+	sun.shadow_normal_bias = 1.75
 	sun.shadow_blur = 1.25
-	sun.shadow_opacity = 0.92
-	sun.light_angular_distance = 1.35
+	sun.shadow_opacity = 0.83
+	sun.light_angular_distance = 0.68
 
 	match sky:
 		"dawn":
@@ -122,23 +123,23 @@ func _environment(sky: String) -> void:
 			sky_mat.sky_curve = 0.46
 			sun.light_color = Color("#ffd5a6")
 			sun.light_energy = 2.25
-			sun.rotation_degrees = Vector3(-30, 145, 0)
+			sun.rotation_degrees = Vector3(-32, -132, 0)
 			env.ambient_light_color = Color("#809ab4")
-			env.ambient_light_energy = 0.33
+			env.ambient_light_energy = 0.62
 			env.fog_light_color = Color("#e7c3a8")
 			env.fog_density = 0.0021
 		"noon":
-			sky_mat.sky_top_color = Color("#2b5378")
-			sky_mat.sky_horizon_color = Color("#b8d4d9")
+			sky_mat.sky_top_color = Color("#1865b2")
+			sky_mat.sky_horizon_color = Color("#a0d8fb")
 			sky_mat.ground_horizon_color = Color("#a7b99a")
 			sky_mat.ground_bottom_color = Color("#435035")
 			sky_mat.sun_angle_max = 17.0
-			sky_mat.sky_curve = 0.44
-			sun.light_color = Color("#ffe2b0")
+			sky_mat.sky_curve = 0.2
+			sun.light_color = Color("#ffebca")
 			sun.light_energy = 2.35
-			sun.rotation_degrees = Vector3(-53, 34, 0)
+			sun.rotation_degrees = Vector3(-46, -42, 0)
 			env.ambient_light_color = Color("#8ea9bd")
-			env.ambient_light_energy = 0.32
+			env.ambient_light_energy = 0.65
 			env.fog_light_color = Color("#bbcfd3")
 			env.fog_density = 0.00165
 		"pool":
@@ -147,12 +148,12 @@ func _environment(sky: String) -> void:
 			sky_mat.ground_horizon_color = Color("#aec09d")
 			sky_mat.ground_bottom_color = Color("#48593b")
 			sky_mat.sun_angle_max = 16.0
-			sky_mat.sky_curve = 0.43
+			sky_mat.sky_curve = 0.25
 			sun.light_color = Color("#ffe7bd")
 			sun.light_energy = 2.32
-			sun.rotation_degrees = Vector3(-40, 118, 0)
+			sun.rotation_degrees = Vector3(-41, 74, 0)
 			env.ambient_light_color = Color("#98b8c8")
-			env.ambient_light_energy = 0.35
+			env.ambient_light_energy = 0.56
 			env.fog_light_color = Color("#bed7db")
 			env.fog_density = 0.0015
 		_:
@@ -165,8 +166,8 @@ func _environment(sky: String) -> void:
 			sun.light_color = Color("#acc5ef")
 			sun.light_energy = 0.72
 			sun.rotation_degrees = Vector3(-42, -140, 0)
-			env.ambient_light_color = Color("#35476b")
-			env.ambient_light_energy = 0.4
+			env.ambient_light_color = Color("#506897")
+			env.ambient_light_energy = 0.66
 			env.fog_light_color = Color("#111b2a")
 			env.fog_density = 0.0062
 
@@ -186,16 +187,16 @@ func _environment(sky: String) -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.ssao_enabled = true
 	env.ssao_radius = 1.45
-	env.ssao_intensity = 1.85
+	env.ssao_intensity = 1.22
 	env.ssao_power = 1.55
 	env.ssao_detail = 0.72
 	env.ssao_light_affect = 0.16
 	env.fog_enabled = true
 	env.fog_aerial_perspective = 0.0 if sky == "night" else 0.18
-	env.fog_sky_affect = 0.72
+	env.fog_sky_affect = 0.14
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.13
-	env.adjustment_contrast = 1.09
+	env.adjustment_saturation = 1.07
+	env.adjustment_contrast = 1.03
 	env.adjustment_brightness = 1.0
 
 	var we := WorldEnvironment.new()
@@ -207,10 +208,10 @@ func _environment(sky: String) -> void:
 	# soft bounce from the opposite side so shadows never read as flat black
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
-	fill.light_energy = 0.26 if night else 0.25
-	fill.light_color = Color("#8eaed1") if not night else Color("#5a79b8")
+	fill.light_energy = 0.52 if night else 0.83
+	fill.light_color = Color("#c1d8ee") if not night else Color("#7797d2")
 	fill.shadow_enabled = false
-	fill.rotation_degrees = Vector3(-28, -120, 0)
+	fill.rotation_degrees = Vector3(-32, 124 if sky == "noon" else (40 if sky == "dawn" else -120), 0)
 	add_child(fill)
 
 
@@ -261,12 +262,13 @@ func _lawns() -> void:
 	for side in [FRONT, BACK]:
 		var m := ShaderMaterial.new()
 		m.shader = grass_shader
-		m.set_shader_parameter("color_a", Color("#557f3b") if not night else Color("#3f6633"))
-		m.set_shader_parameter("color_b", Color("#40672f") if not night else Color("#33542b"))
-		m.set_shader_parameter("color_deep", Color("#2d4e25") if not night else Color("#263f22"))
+		m.set_shader_parameter("color_a", Color("#579942") if not night else Color("#3f6633"))
+		m.set_shader_parameter("color_b", Color("#42813b") if not night else Color("#33542b"))
+		m.set_shader_parameter("color_deep", Color("#2a6433") if not night else Color("#263f22"))
 		m.set_shader_parameter("dry", Color("#929761"))
 		m.set_shader_parameter("dry_amount", 0.1)
-		m.set_shader_parameter("cell_shade", 0.032)
+		m.set_shader_parameter("cell_shade", 0.117)
+		m.set_shader_parameter("origin", Vector2(side.x0,side.z0))
 		var w: float = side["x1"] - side["x0"]
 		var cx: float = (side["x0"] + side["x1"]) * 0.5
 		var water_rows: Array = side["water_rows"]
@@ -360,8 +362,11 @@ func _pool() -> void:
 	# floats
 	var float_cols := [Color("#e0574f"), Color("#f2c14e"), Color("#4f9fd6")]
 	for i in range(3):
-		var ring := Art.cyl(self, 0.3, 0.1, Vector3(px0 + 1.5 + i * 1.6, surf + 0.02, cz + (-0.5 + i * 0.55)), _mat(float_cols[i], {"rim": 0.4}), Vector3.ZERO, 12)
-		ring.scale = Vector3(1.0, 1.0, 0.8)
+		var ring := Art.torus(self, 0.16, 0.29, Vector3(px0 + 1.5 + i * 1.6, surf + 0.02, cz + (-0.5 + i * 0.55)), _mat(float_cols[i], {"rim": 0.21}))
+		ring.rotation.x = 0.115 * cos(i*2.3)
+		for j in range(4):
+			var a := TAU*j/4
+			Art.ball(ring,0.073,Vector3(0.224*cos(a),0,0.224*sin(a)),_mat(Color("#fff6d3"),{"outline":false}),Vector3.ONE,10,6)
 
 # --- house -----------------------------------------------------------------
 
@@ -1162,7 +1167,7 @@ func _fence_run(a: Vector3, b: Vector3, picket: Material, post: Material) -> voi
 	var n := int(seg_len / 0.34)
 	for i in range(n):
 		var t := (i + 0.5) / float(n)
-		_picket_spots.append(Transform3D(Basis(Vector3.UP, yaw), a.lerp(b, t) + Vector3(0, 0.62, 0)))
+		_picket_spots.append(Transform3D(Basis(Vector3.UP, yaw), a.lerp(b, t) + Vector3(0, 0.538, 0)))
 	# rails
 	var mid := a.lerp(b, 0.5)
 	_box(Vector3(seg_len, 0.09, 0.05), mid + Vector3(0, 0.95, 0), picket, Vector3(0, yaw + PI * 0.5, 0))
@@ -1172,7 +1177,8 @@ func _fence_run(a: Vector3, b: Vector3, picket: Material, post: Material) -> voi
 	var posts := int(seg_len / 2.4)
 	for i in range(posts + 1):
 		var p := a.lerp(b, float(i) / max(1, posts))
-		_box(Vector3(0.14, 1.35, 0.14), p + Vector3(0, 0.67, 0), post)
+		_box(Vector3(0.16, 1.24, 0.16), p + Vector3(0, 0.61, 0), post)
+		_box(Vector3(0.211,0.073,0.211), p+Vector3.UP*1.21, post)
 
 
 func _build_pickets(mat: Material) -> void:
@@ -1180,7 +1186,7 @@ func _build_pickets(mat: Material) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.1, 0.9, 0.05)
+	bm.size = Vector3(0.062, 1.04, 0.194)
 	mm.mesh = bm
 	mm.instance_count = _picket_spots.size()
 	for i in range(_picket_spots.size()):
@@ -1216,17 +1222,16 @@ func _back_gate(post: Material) -> void:
 
 
 func _clouds() -> void:
-	var mat := _mat(Color("#ffffff"), {"bands": 2.0, "rim": 0.5, "outline": false, "glow": 1.5})
-	var dark := _mat(Color("#f2f7fb"), {"bands": 2.0, "outline": false, "glow": 1.15})
-	for i in range(10):
-		var ang := _rng.randf() * TAU
-		var rad := _rng.randf_range(72.0, 118.0)
-		var base := Vector3(cos(ang) * rad - 14.0, _rng.randf_range(34.0, 52.0), sin(ang) * rad)
-		var s := _rng.randf_range(1.2, 2.1)
-		for j in range(4):
-			var off := Vector3((j - 1.5) * 5.4 * s, _rng.randf_range(-0.6, 0.9), _rng.randf_range(-1.6, 1.6))
-			var b := Art.ball(self, 3.2 * s, base + off, mat if j % 2 == 0 else dark, Vector3(1.9, 0.4, 1.1), 8, 6)
-			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cloud := _mat(Color("#f6f7fb"), {"bands": 5.0, "rim": 0.08, "outline": false, "glow": 0.47})
+	for i in range(14):
+		var ang := TAU*i/14 + 0.154
+		var center := Vector3(cos(ang)*72 - 13, _rng.randf_range(16,32), sin(ang)*72)
+		var tangent := Vector3(-sin(ang),0,cos(ang))
+		for j in range(6):
+			var s := _rng.randf_range(1.8,4.3) * (0.68 if j in [0,5] else 1.13)
+			var at := center + tangent*(j-2.5)*3.22 + Vector3.UP*s*0.56
+			var puff := Art.ball(self,s,at,cloud,Vector3(1.46,0.78,1.28),16,9)
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _stars() -> void:

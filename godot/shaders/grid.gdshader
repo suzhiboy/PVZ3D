@@ -20,7 +20,7 @@ void fragment() {
 	float lx = smoothstep(0.5 - thickness, 0.5, g.x);
 	float ly = smoothstep(0.5 - thickness, 0.5, g.y);
 	float inside = step(0.0, p.x) * step(p.x, cell_count.x) * step(0.0, p.y) * step(p.y, cell_count.y);
-	float l = max(lx, ly) * inside;
+	float l = max(lx, ly) * inside * mix(0.38,1.0,smoothstep(0.29,0.47,min(g.x,g.y)));
 	// fade the grid out at grazing angles so it never reads as a solid sheet
 	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	ALBEDO = line_color.rgb;

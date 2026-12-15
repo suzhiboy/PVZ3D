@@ -7,6 +7,7 @@ uniform vec4 color_a : source_color = vec4(0.36, 0.5, 0.24, 1.0);
 uniform vec4 color_b : source_color = vec4(0.28, 0.42, 0.2, 1.0);
 uniform vec4 color_deep : source_color = vec4(0.2, 0.31, 0.16, 1.0);
 uniform vec4 dry : source_color = vec4(0.57, 0.58, 0.32, 1.0);
+uniform vec2 origin = vec2(0.0);
 uniform float stripe_width = 1.6;
 uniform float speckle = 13.0;
 uniform float dry_amount : hint_range(0.0, 1.0) = 0.12;
@@ -48,13 +49,15 @@ void fragment() {
 	// Sparse dry clover and sun-bleached tips keep large lawns from reading flat.
 	float d = soft_noise(wpos.xz * 0.84 + 19.0);
 	base = mix(base, dry.rgb, smoothstep(0.73, 1.0, d) * dry_amount);
-	float n = hash21(floor(wpos.xz * speckle));
-	base *= 0.91 + n * 0.18;
-	float tip = smoothstep(0.935, 0.995, hash21(floor(wpos.xz * 7.0) + 31.0));
+	float n = soft_noise(wpos.xz * vec2(1.0, 0.55) * speckle);
+	base *= 0.94 + n * 0.12;
+	float tip = smoothstep(0.935, 0.995, soft_noise(wpos.xz * 7.0 + 31.0));
 	base = mix(base, dry.rgb * 1.08, tip * 0.12);
 
 	// A whisper of the planting grid, enough for aiming without looking tiled.
-	float cell = mod(floor(wpos.x / cell_size) + floor(wpos.z / cell_size), 2.0);
+	vec2 tile = (wpos.xz - origin) / cell_size;
+	float cell = smoothstep(-0.09,0.09,sin(tile.x*3.141593));
+	cell = mix(cell, 1.0-cell, smoothstep(-0.08,0.08,sin(tile.y * 3.141593)));
 	base *= 1.0 - cell * cell_shade;
 
 	ALBEDO = clamp(base, vec3(0.0), vec3(1.0));
