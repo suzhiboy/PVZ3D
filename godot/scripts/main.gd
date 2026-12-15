@@ -8,11 +8,13 @@ extends Node
 const ALMANAC_SCRIPT := preload("res://scripts/ui/almanac.gd")
 const STORE_SCRIPT := preload("res://scripts/ui/store.gd")
 const TOMB_SCRIPT := preload("res://scripts/ui/menu_tomb.gd")
+const LEVEL_PREVIEW_SCRIPT := preload("res://scripts/ui/level_preview.gd")
 
 var hud: Hud
 var menu: MenuScreen
 var tomb: Node
 var chooser: SeedChooser
+var preview: Node
 var almanac: Node
 var store: Node
 var world: WorldBuilder
@@ -21,12 +23,19 @@ var match_ref: Match
 var menu_cam: Camera3D
 var mode := "menu"
 var current_id := ""
+var preview_level_id := ""
+var chooser_from_preview := false
+var _draft_picks: Array = []
+var _has_draft := false
 var start_doors_open := false
+var _quitting := false
 var _menu_t := 0.0
+var _notice: Label
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().auto_accept_quit = false
 	_build_scene_grade()
 
 	hud = Hud.new()
@@ -36,6 +45,10 @@ func _ready() -> void:
 	hud.restart_pressed.connect(_restart)
 	hud.menu_pressed.connect(_open_menu)
 	hud.next_pressed.connect(_next_level)
+	hud.reselect_pressed.connect(func() -> void:
+		_choose_level(current_id)
+		_on_preview_plants(current_id)
+	)
 	hud.settings_changed.connect(_apply_settings)
 
 	menu = MenuScreen.new()
@@ -45,23 +58,43 @@ func _ready() -> void:
 	menu.continue_pressed.connect(_continue)
 	menu.endless_chosen.connect(func() -> void: _choose_level("endless"))
 	menu.settings_changed.connect(_apply_settings)
-	menu.quit_pressed.connect(func() -> void: get_tree().quit())
+	menu.quit_pressed.connect(_request_quit)
 	menu.almanac_pressed.connect(_open_almanac)
 	menu.store_pressed.connect(_open_store)
 	# the cards are gone: the menu is the gravestone now, but the settings
 	# overlay still belongs to this layer
 	menu.show_cards(false)
+	_notice = App.title("", 18, Color("#ffe6a1"))
+	_notice.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_notice.position = Vector2(-400, -49)
+	_notice.size = Vector2(800, 38)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.add_theme_stylebox_override("normal", preload("res://scripts/ui/garden_ui.gd").box(Color("#0c2623f0"), Color("#d8b25e")))
+	menu.add_child(_notice)
+	App.profile_notice_changed.connect(_refresh_notice)
 
 	tomb = TOMB_SCRIPT.new()
 	tomb.name = "MenuTomb"
 	add_child(tomb)
+	tomb.visibility_changed.connect(_refresh_notice)
 	tomb.level_chosen.connect(_choose_level)
 	tomb.continue_pressed.connect(_continue)
 	tomb.endless_chosen.connect(func() -> void: _choose_level("endless"))
 	tomb.settings_pressed.connect(_on_menu_settings)
-	tomb.quit_pressed.connect(func() -> void: get_tree().quit())
+	menu._settings.visibility_changed.connect(func() -> void:
+		if is_instance_valid(tomb):
+			tomb.set_process_unhandled_input(not menu._settings.visible)
+	)
+	tomb.quit_pressed.connect(_request_quit)
 	tomb.almanac_pressed.connect(_open_almanac)
 	tomb.store_pressed.connect(_open_store)
+
+	preview = LEVEL_PREVIEW_SCRIPT.new()
+	preview.name = "LevelPreview"
+	add_child(preview)
+	preview.plants_pressed.connect(_on_preview_plants)
+	preview.cancelled.connect(_on_preview_cancelled)
 
 	almanac = ALMANAC_SCRIPT.new()
 	almanac.name = "Almanac"
@@ -72,10 +105,7 @@ func _ready() -> void:
 	store.name = "Store"
 	add_child(store)
 	store.closed.connect(_on_store_closed)
-	store.purse_changed.connect(func(_v: int) -> void:
-		if menu != null:
-			menu.refresh()
-	)
+	store.purse_changed.connect(func(_value: int) -> void: tomb.refresh())
 
 	chooser = SeedChooser.new()
 	chooser.name = "SeedChooser"
@@ -91,6 +121,7 @@ func _ready() -> void:
 	var cam := ""
 	var pre := ""
 	var sim := 0.0
+	var sim_seed := 1337
 	var sel := ""
 	var walk := ""
 	var loadout := ""
@@ -112,6 +143,8 @@ func _ready() -> void:
 			pre = arg.trim_prefix("plants=")
 		elif arg.begins_with("sim="):
 			sim = float(arg.trim_prefix("sim="))
+		elif arg.begins_with("seed="):
+			sim_seed = int(arg.trim_prefix("seed="))
 		elif arg.begins_with("sel="):
 			sel = arg.trim_prefix("sel=")
 		elif arg.begins_with("walk="):
@@ -131,12 +164,34 @@ func _ready() -> void:
 		_walk_test(walk)
 		return
 	if sim > 0.0:
-		_sim(str(lvl if lvl != "" else "front-1"), sim, pre)
+		_sim(str(lvl if lvl != "" else "front-1"), sim, pre, sim_seed, loadout)
 		return
 	if shot != "":
 		_shot(shot, lvl, out, warp, cam, pre, sel, loadout, hide_ui)
 	else:
 		_open_menu()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		_request_quit()
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and mode == "playing" and not App.transient_profile:
+		_pause()
+
+
+func _request_quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	mode = "quitting"
+	get_tree().paused = true
+	App.stop_playback()
+	# Fixed-fps tests can run faster than audio mixing. Wait in wall time, with a bound.
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 150 or (Time.get_ticks_msec() - start < 1500 and ZombieUnit.hd_loading()):
+		OS.delay_msec(4)
+		await get_tree().process_frame
+	get_tree().quit()
 
 
 func open_all_doors() -> void:
@@ -210,16 +265,40 @@ func _walk_test(mode: String) -> void:
 ## refused, and the selected belt is persisted exactly as picked.
 func _run_test(which: String) -> void:
 	match which:
+		"regression":
+			await preload("res://scripts/checks/regression.gd").new().run(self)
+		"roster":
+			await preload("res://scripts/checks/roster.gd").new().run(self)
+		"interaction":
+			await preload("res://scripts/checks/interaction.gd").new().run(self)
+		"battle_hud":
+			await preload("res://scripts/checks/battle_hud.gd").new().run(self)
+		"navigation":
+			await preload("res://scripts/checks/navigation.gd").new().run(self)
+		"profile":
+			await preload("res://scripts/checks/profile.gd").new().run(self)
+		"loadout":
+			await preload("res://scripts/checks/loadout.gd").new().run(self)
+		"campaign_probe":
+			await preload("res://scripts/checks/campaign_probe.gd").new().run(self)
+		"playability":
+			await preload("res://scripts/checks/playability.gd").new().run(self)
+		"performance":
+			await preload("res://scripts/checks/performance.gd").run(self)
 		"choice":
 			_choice_test()
 		"flow":
 			_flow_test()
 		"campaign":
 			_campaign_expansion_test()
+		"preview":
+			_preview_test()
 		"plants":
 			_plants_test()
 		"must_fix":
 			_must_fix_test()
+		"rules":
+			_rules_test()
 		"zombies":
 			_zombies_test()
 		"hd_zombie":
@@ -236,27 +315,30 @@ func _run_test(which: String) -> void:
 			_audio_test()
 		_:
 			print("[test] unknown: ", which)
-			get_tree().quit()
+			get_tree().quit(1)
 
 
-## 每个入口：关卡卡片、继续游戏、下一关都必须落在选卡界面。
+## 选关、继续游戏和下一关通过预览页进入选卡。
 func _flow_test() -> void:
 	hud.visible = false
 	for lv in Data.LEVELS:
 		var id := str(lv["id"])
 		_choose_level(id)
+		print("[flow] ", id, " preview=", preview.root.visible, " mode=", mode)
+		_on_preview_plants(id)
 		print("[flow] ", id, " chooser=", chooser.root.visible, " opened=", chooser.level_id,
-			" slots=", chooser.slots, " picks=", chooser.picks.size(), " mode=", mode)
+			" slots=", chooser.slots, " picks=", chooser.picks.size())
 		chooser.close()
 	current_id = "front-1"
 	_next_level()
-	print("[flow] next-level -> chooser=", chooser.root.visible, " level=", chooser.level_id)
-	chooser.close()
+	print("[flow] next-level -> preview=", preview.root.visible, " level=", preview_level_id)
+	preview.close()
 	current_id = "front-1"
 	_continue()
-	print("[flow] continue -> chooser=", chooser.root.visible, " level=", chooser.level_id)
-	chooser.close()
+	print("[flow] continue -> preview=", preview.root.visible, " level=", preview_level_id)
+	preview.close()
 	_choose_level("front-2")
+	_on_preview_plants("front-2")
 	chooser._on_tile_tapped("kernelpult")
 	var picked: int = chooser.picks.size()
 	chooser._confirm()
@@ -264,6 +346,7 @@ func _flow_test() -> void:
 
 	# endless has more default cards than slots — the belt must be capped
 	_choose_level("endless")
+	_on_preview_plants("endless")
 	print("[flow] endless chooser=", chooser.root.visible, " slots=", chooser.slots,
 		" picks=", chooser.picks.size())
 	chooser._confirm()
@@ -323,23 +406,41 @@ func _campaign_expansion_test() -> void:
 	for entry in catalog:
 		var id := str(entry["id"])
 		_choose_level(id)
-		assert(mode == "chooser", "campaign selection must open chooser: %s" % id)
-		assert(chooser.level_id == id, "chooser must open selected campaign level: %s" % id)
-		chooser.close()
+		assert(mode == "preview" and preview_level_id == id,
+			"campaign selection must open 3D preview: %s" % id)
+		preview.close()
 
 	# The next-level transition must advance every adjacent pair and leave the
 	# menu after the final campaign level.
 	for i in range(catalog.size() - 1):
 		current_id = str(catalog[i]["id"])
 		_next_level()
-		assert(mode == "chooser", "next-level must open chooser after %s" % current_id)
-		assert(chooser.level_id == str(catalog[i + 1]["id"]),
-			"next-level must advance to catalog successor")
-		chooser.close()
+		assert(mode == "preview", "next-level must open preview after %s" % current_id)
+		assert(preview_level_id == str(catalog[i + 1]["id"]),
+			"next-level must advance to preview successor")
+		preview.close()
 	current_id = str(catalog[catalog.size() - 1]["id"])
 	_next_level()
 	assert(mode == "menu", "next-level after final campaign level must return to menu")
 	print("[campaign] catalog=", catalog.size(), " pages=", page_count, " flow=ok")
+	get_tree().quit()
+
+
+func _preview_test() -> void:
+	var level := Data.level("back-1")
+	var kinds: Array = LEVEL_PREVIEW_SCRIPT.preview_zombie_kinds(level)
+	assert(kinds.size() > 0, "level preview must find zombies")
+	var seen := {}
+	for kind in kinds:
+		assert(not seen.has(kind), "level preview must deduplicate zombie kinds")
+		seen[kind] = true
+	var endless_kinds: Array = LEVEL_PREVIEW_SCRIPT.preview_zombie_kinds(Data.ENDLESS)
+	assert(endless_kinds.size() == Data.ENDLESS_ROSTER.size() and not endless_kinds.has("flag"),
+		"endless preview must match the actual spawn roster")
+	_choose_level("back-1")
+	assert(mode == "preview" and preview_level_id == "back-1",
+		"level selection must open the 3D preview before seed chooser")
+	print("[preview] pool_zombies=", kinds.size(), " endless_zombies=", endless_kinds.size())
 	get_tree().quit()
 
 
@@ -367,6 +468,7 @@ func _must_fix_test() -> void:
 	assert(not coin_result and coin_orb.expired and not coin_orb.collected,
 		"expired coin must disappear without being collected")
 
+	App.save["upgrades"] = {"shovel": 1}
 	_start_level("back-1", ["lilypad", "wallnut", "pumpkin"])
 	var m := match_ref
 	m.sun = 9000
@@ -401,6 +503,84 @@ func _must_fix_test() -> void:
 		"digging a pumpkin must refund its cost")
 
 	print("[must_fix] resource expiry, lily pad targeting, and shovel refunds passed")
+	get_tree().quit()
+
+
+## Regression coverage for the explicit zombie, water-lane and simulation rules.
+func _rules_test() -> void:
+	seed(1337)
+	var first_roll := randi()
+	seed(1337)
+	assert(first_roll == randi(), "the simulation seed must reproduce random rolls")
+
+	_start_level("back-1", ["lilypad", "wallnut", "pumpkin", "melonpult", "blover", "laserbean"])
+	var pool_match := match_ref
+	assert(pool_match.mowers.size() == int(Data.BACK["rows"]),
+		"every pool lane must have a lawn mower")
+	var water_cell := Vector2i(5, 2)
+	pool_match.sun = 9000
+	pool_match.cooldowns.clear()
+	assert(pool_match.plant_at(water_cell, "lilypad"), "rules setup must plant a lily pad")
+	assert(pool_match.plant_at(water_cell, "wallnut"),
+		"a land plant must be placeable on a lily pad")
+	assert(pool_match.plant_at(water_cell, "pumpkin"),
+		"a pumpkin must be placeable over a land plant on a lily pad")
+
+	var balloon := _test_zombie(pool_match, "balloon", 2)
+	balloon.body_x = pool_match.cell_center(Vector2i(7, 2)).x
+	balloon.global_position.x = balloon.body_x
+	var balloon_hp := balloon.hp
+	pool_match.fire_pea(Vector3(pool_match.cell_center(Vector2i(1, 2)).x, 0.86, 0.0),
+		2, 25.0, false, 0.0)
+	for i in range(90):
+		pool_match.update(1.0 / 60.0)
+	assert(is_equal_approx(balloon.hp, balloon_hp), "ordinary peas must not hit flying balloons")
+
+	pool_match.laser_row(Vector3(pool_match.cell_center(Vector2i(1, 2)).x, 0.86, 0.0), 2, 72.0)
+	assert(balloon.hp < balloon_hp, "laserbean must be a stable high-air counter")
+
+	_start_level("front-2", ["tallnut", "wallnut", "melonpult", "kernelpult", "puffshroom"])
+	var m := match_ref
+	m.sun = 9000
+	m.cooldowns.clear()
+	var tall_cell := Vector2i(5, 1)
+	assert(m.plant_at(tall_cell, "tallnut"), "tallnut setup must plant")
+	var pole := _test_zombie(m, "pole", 1)
+	pole.body_x = m.cell_center(tall_cell).x + 0.62
+	pole.global_position.x = pole.body_x
+	pole.tick(1.0 / 60.0, m)
+	assert(pole.vault_left == 1 and pole._vault_t < 0.0,
+		"tallnut must stop a pole vault")
+
+	var door := _test_zombie(m, "screendoor", 2)
+	door.body_x = m.cell_center(Vector2i(6, 2)).x
+	door.global_position.x = door.body_x
+	var door_hp := door.hp
+	var door_armor := door.armor
+	m.fire_pea(Vector3(m.cell_center(Vector2i(1, 2)).x, 0.86, 0.0), 2, 25.0, false, 0.0)
+	for i in range(90):
+		m.update(1.0 / 60.0)
+	assert(is_equal_approx(door.hp, door_hp) and door.armor < door_armor,
+		"direct peas must hit screen-door armor without damaging health")
+	var shove_hp := door.hp
+	player.spawn(Vector3(door.global_position.x, 0.02, door.global_position.z + 1.5), 0.0)
+	m.shove_cd = 0.0
+	assert(m.shove(), "the shovel should push a zombie in front of the player")
+	assert(is_equal_approx(door.hp, shove_hp), "the shovel should reposition without dealing damage")
+	var fume_hp := door.hp
+	m.fume_cone(Vector3(m.cell_center(Vector2i(5, 2)).x, 0.6, 0.0), 2, 4.0, 25.0)
+	assert(door.hp < fume_hp, "fume-shroom must pierce screen-door armor")
+
+	var dancer_before := m.zombies.size()
+	m.spawn_zombie("dancer", 3)
+	var dancer_positions := {}
+	for z in m.zombies.slice(dancer_before):
+		if is_instance_valid(z) and z.kind == "backup":
+			var key := "%d:%s" % [z.lane, String.num(z.global_position.x, 3)]
+			assert(not dancer_positions.has(key), "dancer backups must not spawn on top of each other")
+			dancer_positions[key] = true
+
+	print("[rules] water mowers, lily+plant+pumpkin, balloon counters, tallnut, screen door, dancer spacing passed")
 	get_tree().quit()
 
 
@@ -765,13 +945,26 @@ func _audio_test() -> void:
 	App.refresh_music_volume()
 	await get_tree().create_timer(0.1).timeout
 	print("[audio] muted db=", snappedf(App._music.volume_db, 0.1))
+	assert(App._music.volume_db <= -60.0, "fade overrode zero music volume")
+	var music_bus := AudioServer.get_bus_index(App._music.bus)
+	var fx_bus := AudioServer.get_bus_index(App._wind.bus)
+	assert(music_bus != fx_bus and AudioServer.is_bus_mute(music_bus), "music bus still audible at zero")
 	App.settings["music"] = 0.55
 	App.refresh_music_volume()
+	App.settings.volume = 0.0
+	App.refresh_effects_volume()
+	assert(not AudioServer.is_bus_mute(music_bus) and AudioServer.is_bus_mute(fx_bus), "volume controls are linked")
+	for sound in App._p2d + App._p3d:
+		assert(sound.bus == App._wind.bus, "sound outside effects bus")
+	App.settings.volume = 0.7
+	App.refresh_effects_volume()
+	assert(not AudioServer.is_bus_mute(fx_bus), "effects stayed muted")
 	print("[audio] restored db=", snappedf(App._music.volume_db, 0.1), " playing=", App._music.playing)
-	get_tree().quit()
+	App.sfx("click")
+	tomb.quit_pressed.emit()
 
 
-## Store check: every upgrade bought with coins must change the next match,
+## Verify model construction and free each temporary scene after measuring it.
 func _art_test() -> void:
 	# Model guards: every plant/zombie must build, keep the rig contract that
 	# gameplay animates by node name, and keep roughly the card silhouette.
@@ -789,10 +982,10 @@ func _art_test() -> void:
 	print("[art] card aspects loaded: ", cards.size())
 
 	var plant_extra := {"chomper": 2, "potatomine": 1, "wallnut": 1, "tallnut": 1,
-		"kernelpult": 1, "melonpult": 1, "threepeater": 3}
+		"kernelpult": 1, "melonpult": 1, "wintermelon": 1, "cabbagepult": 1, "threepeater": 3}
 	var plant_extra_name := {"potatomine": "Led", "wallnut": "Cracks", "tallnut": "Cracks",
-		"kernelpult": "Arm", "melonpult": "Arm"}
-	# A measuring holder keeps every model inside the tree, so _model_aabb can
+		"kernelpult": "Arm", "melonpult": "Arm", "wintermelon": "Arm", "cabbagepult": "Arm"}
+	# A measuring holder keeps every model inside the tree, so Art.model_aabb can
 	# use global transforms without spamming "!is_inside_tree()" errors.
 	var holder := Node3D.new()
 	holder.name = "ArtTestHolder"
@@ -800,12 +993,19 @@ func _art_test() -> void:
 	for kind in Data.PLANTS.keys():
 		var rig = Art.plant_model(kind)
 		if rig == null or rig.head == null:
+			if rig != null and is_instance_valid(rig.root):
+				rig.root.free()
 			print("[art] plant ", kind, " -> FAIL rig/head")
 			fails += 1
 			continue
 		var meshes: int = rig.root.find_children("*", "MeshInstance3D", true, false).size()
-		if meshes < 4:
-			print("[art] plant ", kind, " -> FAIL meshes=", meshes)
+		# A single sculpted surface now contains dozens of individual forms.
+		var vertices := 0
+		for mi in rig.parts:
+			for surface in range(mi.mesh.get_surface_count()):
+				vertices += mi.mesh.surface_get_array_len(surface) if mi.mesh is ArrayMesh else mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX].size()
+		if vertices < 250 or meshes != rig.parts.size():
+			print("[art] plant ", kind, " -> FAIL vertices=", vertices, " meshes=", meshes)
 			fails += 1
 		var want: int = plant_extra.get(kind, 0)
 		if rig.extra.size() != want:
@@ -817,8 +1017,11 @@ func _art_test() -> void:
 				print("[art] plant ", kind, " -> FAIL extra name=", nm)
 				fails += 1
 		holder.add_child(rig.root)
-		var mb: AABB = _model_aabb(rig.root)
-		holder.remove_child(rig.root)
+		var mb: AABB = Art.model_aabb(rig.root)
+		rig.root.free()
+		if not mb.is_finite() or mb.size.x < 0.1 or mb.size.y < 0.05 or mb.size.z < 0.1:
+			print("[art] plant ", kind, " -> FAIL bounds=", mb)
+			fails += 1
 		var aspect: float = mb.size.x / maxf(mb.size.y, 0.001)
 		if cards.has(kind) and float(cards[kind]) > 0.05:
 			var want_aspect: float = float(cards[kind])
@@ -828,9 +1031,11 @@ func _art_test() -> void:
 					" card=", String.num(want_aspect, 2), " dev=", String.num(dev, 2), " (warn)")
 		print("[art] plant ", kind, " ok meshes=", meshes, " aspect=", String.num(aspect, 2))
 
-	for kind in Data.zombie_kinds():
+	for kind in Data.ZOMBIES.keys():
 		var zr = Art.zombie_model(kind)
 		if zr == null or zr.head == null:
+			if zr != null and is_instance_valid(zr.root):
+				zr.root.free()
 			print("[art] zombie ", kind, " -> FAIL rig/head")
 			fails += 1
 			continue
@@ -839,12 +1044,13 @@ func _art_test() -> void:
 			print("[art] zombie ", kind, " -> FAIL meshes=", zm)
 			fails += 1
 		print("[art] zombie ", kind, " ok meshes=", zm)
+		zr.root.free()
 	holder.queue_free()
 	print("[art] fails=", fails)
-	get_tree().quit()
+	get_tree().quit(1 if fails else 0)
 
 
-## and the shop must never let the wallet go negative.
+## Every upgrade must affect gameplay without making the wallet negative.
 func _store_test() -> void:
 	var wallet0 := App.wallet()
 	var ups0: Dictionary = App.save.get("upgrades", {}).duplicate()
@@ -905,30 +1111,34 @@ func _store_test() -> void:
 	# 5) spare mower takes the breach instead of ending the run
 	var z := _test_zombie(m, "basic", 0)
 	m.spares_left = 1
-	m.mowers.clear()
+	for mower in m.mowers:
+		mower.spent = true
 	m.breach(z)
 	print("[store] breach with spare -> state=", m.state, " spares=", m.spares_left,
 		" mowers=", m.mowers.size())
 	if m.state == "lost" or m.spares_left != 0:
 		fails += 1
 
-	# 6) coin multiplier pays out extra per pickup
-	App.save["upgrades"] = {"purse": 2}
-	print("[store] coin multiplier lv2 =", App.coin_multiplier())
-	if not is_equal_approx(App.coin_multiplier(), 1.5):
+	# 6) Exercise the actual single-coin pickups at the purchasable cap.
+	m.spawn_coin(Vector3.ZERO, 20)
+	for coin in m.coins.slice(-20):
+		m._collect_coin(coin)
+	print("[store] picked 20 at max level, earned=", m.stat_coins)
+	if m.stat_coins != 25 or App.upgrade_cost("purse") != -1:
 		fails += 1
 
-	# restore the real save so a test run never edits the profile
+	# Leave the in-memory profile in its initial state.
 	App.save["coins"] = wallet0
 	App.save["upgrades"] = ups0
 	App.persist()
 	print("[store] fails=", fails)
-	get_tree().quit()
+	get_tree().quit(1 if fails else 0)
 
 
 ## Economy check: the drop table pays out in range, coins magnet to the
 ## player, and the wallet banks across matches.
 func _coins_test() -> void:
+	seed(1337)
 	_start_level("front-2")
 	var m := match_ref
 	m.sun = 9000
@@ -943,6 +1153,7 @@ func _coins_test() -> void:
 	g.damage(99999.0)
 	for i in range(8):
 		m.update(1.0 / 60.0)
+	assert(m.coins.size() == 5, "giant should drop five coins")
 	print("[coins] gargantuar guaranteed -> dropped=", m.coins.size(), " (expect 5)")
 	for c in m.coins:
 		c.queue_free()
@@ -956,6 +1167,7 @@ func _coins_test() -> void:
 		m.update(1.0 / 60.0)
 	var dropped: int = m.coins.size()
 	var in_range: bool = dropped >= 26 and dropped <= 52
+	assert(in_range, "seeded coin sample out of range")
 	print("[coins] 120 basics -> dropped=", dropped, " in_range=", in_range)
 
 	# 3) magnet: stand a coin next to the player, it should fly in
@@ -969,6 +1181,7 @@ func _coins_test() -> void:
 			m.update(1.0 / 60.0)
 			if m.stat_coins > before:
 				break
+		assert(m.stat_coins > before and hud._coin.shown == App.wallet() + m.stat_coins)
 		print("[coins] magnet -> collected=", m.stat_coins - before, " hud_shown=", hud._coin.shown)
 
 	# 4) wallet banks and reads back (then restore, so the test leaves no trace)
@@ -987,6 +1200,7 @@ func _coins_test() -> void:
 
 
 func _choice_test() -> void:
+	var saved_loadout := App.picks_for("front-1")
 	menu.show_menu(true)
 	chooser.open("front-1")
 	print("[choice] open picks=", chooser.picks, " slots=", chooser.slots)
@@ -1016,7 +1230,6 @@ func _choice_test() -> void:
 	print("[choice] level belt=", match_ref.seeds if match_ref != null else "none",
 		" cards=", hud._cards.size() if hud != null else -1,
 		" chooser_visible=", chooser.root.visible)
-	var saved_loadout: Array = App.picks_for("front-1")
 	chooser.open("front-1")
 	chooser.picks = ["wallnut"]
 	chooser._refresh()
@@ -1027,16 +1240,29 @@ func _choice_test() -> void:
 	get_tree().quit()
 
 
-func _sim(id: String, seconds: float, pre: String) -> void:
-	_start_level(id)
+
+func _place_debug_plants(pre: String) -> void:
+	if pre.is_empty():
+		return
+	var starting_sun := match_ref.sun
+	for entry in pre.split(";", false):
+		var bits := entry.split(",")
+		if bits.size() != 3 or not bits[0].is_valid_int() or not bits[1].is_valid_int():
+			push_warning("Invalid plant placement %s" % entry)
+			continue
+		match_ref.sun = maxi(starting_sun, int(Data.plant(bits[2])["cost"]))
+		if not match_ref.plant_at(Vector2i(int(bits[0]), int(bits[1])), bits[2]):
+			push_warning("Cannot plant %s" % entry)
+		match_ref.cooldowns.clear()
+	match_ref.sun = starting_sun
+	match_ref.sun_changed.emit(starting_sun)
+
+
+func _sim(id: String, seconds: float, pre: String, sim_seed := 1337, loadout := "") -> void:
+	seed(sim_seed)
+	_start_level(id, Array(loadout.split(",", false)))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if pre != "":
-		for entry in pre.split(";"):
-			var bits := entry.split(",")
-			if bits.size() >= 3:
-				match_ref.plant_at(Vector2i(int(bits[0]), int(bits[1])), str(bits[2]))
-				match_ref.cooldowns.clear()
-				match_ref.sun += 999
+	_place_debug_plants(pre)
 	var dt := 1.0 / 60.0
 	var steps := int(seconds * 60.0)
 	for i in range(steps):
@@ -1049,13 +1275,15 @@ func _shot(shot: String, lvl: String, out: String, warp: float, cam: String, pre
 		loadout := "", hide_ui := false) -> void:
 	await get_tree().process_frame
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if shot == "menu":
+	if shot == "settings":
+		_open_menu()
+		_on_menu_settings()
+	elif shot == "menu":
 		_open_menu()
 	elif shot == "almanac":
 		_open_menu()
 		# the shot needs a populated page, but this must not touch the real save
-		App.save["seen"] = ["sunflower", "peashooter", "wallnut", "snowpea",
-			"cherrybomb", "potatomine", "repeater", "chomper", "basic", "cone", "bucket"]
+		App.save["seen"] = Data.PLANTS.keys() + Data.zombie_kinds()
 		await get_tree().process_frame
 		_open_almanac()
 		if sel != "":
@@ -1069,6 +1297,11 @@ func _shot(shot: String, lvl: String, out: String, warp: float, cam: String, pre
 	elif shot == "lineup":
 		# art review: one model, neutral stage, card-like framing (`cam=` = view)
 		_build_lineup(sel, cam)
+	elif shot == "preview":
+		_open_menu()
+		_choose_level(lvl if lvl != "" else "back-1")
+		if sel != "":
+			preview._select_zombie(sel.trim_prefix("z:"))
 	elif shot == "choose":
 		_open_menu()
 		await get_tree().process_frame
@@ -1117,10 +1350,11 @@ func _shot(shot: String, lvl: String, out: String, warp: float, cam: String, pre
 	elif shot == "zombies":
 		_start_level(lvl if lvl != "" else "front-2")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		var kinds := ["pole", "screendoor", "balloon", "dancer", "gargantuar"]
+		var kinds := Array(loadout.split(",", false)) if loadout != "" else ["pole", "screendoor", "balloon", "dancer", "gargantuar"]
 		for i in range(kinds.size()):
+			var index := match_ref.zombies.size()
 			match_ref.spawn_zombie(str(kinds[i]), i)
-			var z: ZombieUnit = match_ref.zombies[match_ref.zombies.size() - 1]
+			var z: ZombieUnit = match_ref.zombies[index]
 			z.body_x = 2.6 + (i % 2) * 0.9
 			z.global_position.x = z.body_x
 			z.stun = 999.0
@@ -1151,10 +1385,13 @@ func _shot(shot: String, lvl: String, out: String, warp: float, cam: String, pre
 		_start_level(lvl if lvl != "" else "front-2")
 		await get_tree().create_timer(0.5).timeout
 		_pause()
-	elif shot == "end":
+	elif shot in ["end", "lost"]:
 		_start_level(lvl if lvl != "" else "front-1")
 		await get_tree().create_timer(0.4).timeout
-		if lvl == "endless":
+		if shot == "lost":
+			hud.show_end(false, {"time": 106.5, "kills": 12, "plants": 9, "mowers": 2,
+				"wave": 4, "lane": 3, "sun": 400, "coins": 8})
+		elif lvl == "endless":
 			hud.show_end(false, {"endless": true, "wave": 17, "best": 17, "new_record": true,
 				"time": 642.0, "kills": 121, "plants": 46, "sun": 3125, "coins": 486, "has_next": false})
 		else:
@@ -1163,15 +1400,9 @@ func _shot(shot: String, lvl: String, out: String, warp: float, cam: String, pre
 		mode = "end"
 	else:
 		var id := lvl if lvl != "" else "front-1"
-		_start_level(id, loadout.split(",", false) if loadout != "" else [])
+		_start_level(id, Array(loadout.split(",", false)))
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		if pre != "":
-			for entry in pre.split(";"):
-				var bits := entry.split(",")
-				if bits.size() >= 3:
-					match_ref.plant_at(Vector2i(int(bits[0]), int(bits[1])), str(bits[2]))
-					match_ref.cooldowns.clear()
-					match_ref.sun += 999
+		_place_debug_plants(pre)
 		if warp > 0.0:
 			var steps := int(warp * 60.0)
 			for i in range(steps):
@@ -1194,6 +1425,8 @@ func _shot(shot: String, lvl: String, out: String, warp: float, cam: String, pre
 			player.active = false
 		if match_ref:
 			print("[sim] ", match_ref.snapshot(), " kills=", match_ref.stat_kills, " mowers=", match_ref.mowers_used)
+	if shot == "tactical":
+		Input.action_press("grid")
 	if hide_ui:
 		if hud != null:
 			hud.visible = false
@@ -1215,9 +1448,7 @@ func _shot(shot: String, lvl: String, out: String, warp: float, cam: String, pre
 	if out != "":
 		err = img.save_png(out)
 	print("[shot] save ", out, " -> ", err)
-	get_tree().quit()
-	await get_tree().process_frame
-	OS.kill(OS.get_process_id())
+	get_tree().quit(0 if err == OK else 1)
 
 
 ## Art-review stage: one model, neutral backdrop, orthographic card-like framing.
@@ -1276,7 +1507,7 @@ func _build_lineup(sel_kind: String, view: String) -> void:
 	var is_zombie := kind.begins_with("z:")
 	var node: Node3D
 	if is_zombie:
-		node = Art.zombie_model(kind.trim_prefix("z:")).root
+		node = ZombieUnit.preview_actor(kind.trim_prefix("z:"))
 	else:
 		node = Art.plant_model(kind).root
 	stage.add_child(node)
@@ -1289,7 +1520,7 @@ func _build_lineup(sel_kind: String, view: String) -> void:
 		_:
 			node.rotation.y = -PI * 0.5
 
-	var box := _model_aabb(node, stage.global_transform.affine_inverse())
+	var box := Art.model_aabb(node, stage.global_transform.affine_inverse())
 	var center := box.get_center()
 	var aspect := 16.0 / 9.0
 	var flat := box.size.y < 0.3
@@ -1311,31 +1542,6 @@ func _build_lineup(sel_kind: String, view: String) -> void:
 		cam.look_at(stage.global_transform * Vector3(center.x, center.y, center.z))
 	cam.current = true
 	print("[lineup] kind=", kind, " view=", view, " aabb=", box, " ortho=", cam.size)
-
-
-## Merge every mesh AABB of a built model into one box, expressed in the space of
-## `to_space` (so a stage parked far from the origin still frames correctly).
-static func _model_aabb(root: Node3D, to_space := Transform3D.IDENTITY) -> AABB:
-	var box := AABB()
-	var first := true
-	var meshes := root.find_children("*", "MeshInstance3D", true, false)
-	for mi in meshes:
-		var m := mi as MeshInstance3D
-		if m.mesh == null:
-			continue
-		var local: AABB = m.mesh.get_aabb()
-		var xf := to_space * m.global_transform
-		for i in range(8):
-			var corner := local.get_endpoint(i)
-			var p := xf * corner
-			if first:
-				box = AABB(p, Vector3.ZERO)
-				first = false
-			else:
-				box = box.expand(p)
-	if first:
-		box = AABB(Vector3(-0.3, 0.0, -0.3), Vector3(0.6, 0.9, 0.6))
-	return box
 
 
 # --- art sweep -------------------------------------------------------------
@@ -1389,13 +1595,17 @@ func _sweep_tick() -> void:
 
 
 func _process(delta: float) -> void:
+	if ZombieUnit.hd_requested():
+		ZombieUnit.hd_loading()
 	if not _sweep.is_empty():
 		_sweep_tick()
 	if mode == "playing" and match_ref != null and is_instance_valid(match_ref):
-		match_ref.update(delta)
-		_update_prompt()
+		match_ref.advance_frame(delta, Input.is_action_pressed("hurry"))
+		if mode == "playing":
+			_update_prompt()
 	elif mode == "menu" and menu_cam != null and is_instance_valid(menu_cam):
-		_menu_t += delta
+		if not App.settings.steady:
+			_menu_t += delta
 		if tomb != null and is_instance_valid(tomb) and tomb.is_open():
 			# a few centimetres of drift is enough: the stone stays framed
 			var sway := Vector3(sin(_menu_t * 0.24) * 0.15, sin(_menu_t * 0.33) * 0.04, 0.0)
@@ -1420,7 +1630,7 @@ func _update_prompt() -> void:
 		return
 	var c := world.chimney_look(player.eye_position(), player.look_dir())
 	if c > 0:
-			hud.set_prompt("[E] 爬烟囱")
+		hud.set_prompt("[E] 爬烟囱")
 	elif c < 0:
 		hud.set_prompt("[E] 打开舱门")
 	else:
@@ -1430,28 +1640,70 @@ func _update_prompt() -> void:
 # --- flow ------------------------------------------------------------------
 
 func _choose_level(id: String) -> void:
-# 所有入口都会走到这里：关卡卡片、继续游戏、下一关
-	mode = "chooser"
+	# Drafts survive browsing this level, but never change the saved belt on cancel.
+	_draft_picks.clear()
+	_has_draft = false
+	preview_level_id = id
+	chooser_from_preview = false
+	mode = "preview"
 	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.visible = false
+	if match_ref != null:
+		_prepare_menu_world()
 	hud.hide_end()
 	hud.set_prompt("")
+	tomb.show_menu(false)
+	preview.open(id)
+
+
+func _on_preview_plants(id: String) -> void:
+	preview.close()
+	preview_level_id = id
+	chooser_from_preview = true
+	mode = "chooser"
 	chooser.open(id)
+	if _has_draft:
+		chooser.picks = _draft_picks.duplicate()
+		chooser._refresh()
+
+
+func _on_preview_cancelled() -> void:
+	preview.close()
+	_open_menu()
 
 
 func _on_loadout_confirmed(id: String, kinds: Array) -> void:
+	chooser_from_preview = false
 	chooser.close()
 	_start_level(id, kinds)
 
 
 func _on_loadout_cancelled() -> void:
 	chooser.close()
-	_open_menu()
+	if chooser_from_preview:
+		_draft_picks = chooser.picks.duplicate()
+		_has_draft = true
+		chooser_from_preview = false
+		mode = "preview"
+		preview.open(preview_level_id)
+	else:
+		_open_menu()
+
+
+func _refresh_notice() -> void:
+	_notice.text = App.profile_notice
+	_notice.visible = not _notice.text.is_empty() and is_instance_valid(tomb) and tomb.visible
 
 
 func _open_menu() -> void:
+	if not App.transient_profile:
+		ZombieUnit.warm_hd_scene()
 	mode = "menu"
 	if chooser != null:
 		chooser.close()
+	if preview != null:
+		preview.close()
 	if almanac != null:
 		almanac.force_hide()
 	if store != null:
@@ -1460,12 +1712,18 @@ func _open_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.visible = false
 	hud.hide_end()
+	if not is_instance_valid(menu_cam):
+		_prepare_menu_world()
+	tomb.show_menu(true)
+	_refresh_notice()
+
+
+func _prepare_menu_world() -> void:
 	_teardown()
 	_build_world("dawn")
 	_place_tomb()
 	_decorate_menu_garden()
 	_build_menu_camera()
-	tomb.show_menu(true)
 	App.play_music("menu")
 
 
@@ -1534,20 +1792,12 @@ func _decorate_menu_garden() -> void:
 		# sunflowers look at the gardener, but the menu camera is behind the
 		# lawn — turn them round so the hero shot is not a field of seed heads
 		if str(s[2]) == "sunflower":
-			u.rotation.y = PI
+			u.rotation.y = 0.0
 		world.add_child(u)
 
 
 func _continue() -> void:
-	var target := str(Data.LEVELS[0]["id"])
-	for lv in Data.LEVELS:
-		if App.stars_for(str(lv["id"])) > 0:
-			target = str(lv["id"])
-	for i in range(Data.LEVELS.size() - 1):
-		if App.stars_for(str(Data.LEVELS[i]["id"])) > 0 and App.stars_for(str(Data.LEVELS[i + 1]["id"])) == 0:
-			target = str(Data.LEVELS[i + 1]["id"])
-			break
-	_choose_level(target)
+	_choose_level(str(Data.LEVELS[tomb._next_level_index()].id))
 
 
 func _start_level(id: String, picks: Array = []) -> void:
@@ -1573,15 +1823,20 @@ func _start_level(id: String, picks: Array = []) -> void:
 	App.play_music("endless" if bool(level.get("endless", false)) else ("night" if sky == "night" else "day"))
 
 	player = PlayerController.new()
+	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.name = "Player"
 	add_child(player)
 	var spawn := _spawn_for(str(level["yard"]))
 	player.spawn(spawn[0], spawn[1])
+	# Both yards start facing a plantable patch, clear of the pool and fence.
+	player.pitch = deg_to_rad(-21.0)
+	player.camera.rotation.x = player.pitch
 	player.footstep.connect(_on_footstep)
 	player.water_feedback.connect(_on_water_feedback)
-	_apply_settings()
+	_apply_camera_settings()
 
 	match_ref = Match.new()
+	match_ref.process_mode = Node.PROCESS_MODE_PAUSABLE
 	match_ref.name = "Match"
 	add_child(match_ref)
 	match_ref.setup(level, player, world, player.add_shake, loadout)
@@ -1592,10 +1847,12 @@ func _start_level(id: String, picks: Array = []) -> void:
 		open_all_doors()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-	var t := get_tree().create_timer(0.6)
+	var started_match := match_ref
+	var t := get_tree().create_timer(0.6, false)
 	t.timeout.connect(func() -> void:
-		if mode == "playing":
-			hud.banner(str(level["name"]), false)
+		if mode == "playing" and is_instance_valid(started_match) and match_ref == started_match:
+			if not match_ref.endless and match_ref.wave_index == 0:
+				hud.banner("守住 %d 波    ·    挑战 %s 内通关" % [level.waves.size(), hud.fmt_time(level.par)], false)
 	)
 
 
@@ -1607,6 +1864,7 @@ func _spawn_for(yard_name: String) -> Array:
 
 
 func _teardown() -> void:
+	hud.set_paused(false)
 	if match_ref != null and is_instance_valid(match_ref):
 		match_ref.queue_free()
 	match_ref = null
@@ -1624,9 +1882,11 @@ func _teardown() -> void:
 
 func _build_world(sky: String) -> void:
 	world = WorldBuilder.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	world.name = "World"
 	add_child(world)
 	world.build(sky)
+	_apply_graphics()
 
 
 func _build_menu_camera() -> void:
@@ -1640,10 +1900,30 @@ func _build_menu_camera() -> void:
 
 
 func _apply_settings() -> void:
-	App.persist()
+	App.queue_settings_save()
+	_apply_graphics()
+	_apply_camera_settings()
+
+
+func _apply_graphics() -> void:
+	if not is_instance_valid(world):
+		return
+	var light: bool = App.settings.lightweight
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if light else Viewport.MSAA_2X
+	var env := (world.get_node("WorldEnvironment") as WorldEnvironment).environment
+	env.ssao_enabled = not light
+	env.glow_enabled = not light
+	var sun := world.get_node("Sun") as DirectionalLight3D
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if light else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 32.0 if light else 64.0
+
+
+func _apply_camera_settings() -> void:
 	if player != null and is_instance_valid(player):
 		player.mouse_sens = float(App.settings["sensitivity"])
 		player.invert_y = bool(App.settings["invert_y"])
+		player.base_fov = float(App.settings.fov)
+		player.camera.fov = player.base_fov
 
 
 # --- input -----------------------------------------------------------------
@@ -1665,10 +1945,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# the almanac and the shop are modal: Esc backs out of them before anything else
 	if mode == "menu":
 		if event.is_action_pressed("ui_cancel"):
-			if almanac != null and almanac.visible:
+			if almanac != null and almanac.root.visible:
 				almanac.close()
-			elif store != null and store.visible:
+			elif store != null and store.root.visible:
 				store.close()
+			elif menu._settings.visible:
+				menu._settings.hide()
 		return
 	if mode != "playing" or match_ref == null or not is_instance_valid(match_ref):
 		return
@@ -1686,8 +1968,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("plant"):
 		match_ref.plant_here()
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_cycle_seed(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
 	elif event.is_action_pressed("dig"):
-		match_ref.dig_here()
+		match_ref.dig_here(match_ref.aim_cell())
 	elif event.is_action_pressed("interact"):
 		if player != null and player.climbing:
 			return
@@ -1710,6 +1994,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				if i < match_ref.seeds.size():
 					match_ref.select_seed(str(match_ref.seeds[i]))
 				break
+
+
+func _cycle_seed(step: int) -> void:
+	var m := match_ref
+	var index := m.seeds.find(m.selected)
+	if index < 0 and step < 0:
+		index = 0
+	for offset in range(1, m.seeds.size() + 1):
+		var kind := str(m.seeds[posmod(index + step * offset, m.seeds.size())])
+		if kind != m.selected and m._seed_issue(kind).is_empty():
+			m.select_seed(kind)
+			return
+	if m.selected.is_empty() and not m.seeds.is_empty():
+		m.select_seed(str(m.seeds[0 if step > 0 else -1]))
 
 
 func _on_footstep(surface: String) -> void:
@@ -1745,12 +2043,11 @@ func _resume() -> void:
 	mode = "playing"
 	hud.set_paused(false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	match_ref.select_seed("")
 
 
 func _restart() -> void:
 	get_tree().paused = false
-	_start_level(current_id)
+	_start_level(current_id, match_ref.seeds if is_instance_valid(match_ref) else [])
 
 
 func _next_level() -> void:
@@ -1768,16 +2065,20 @@ func _next_level() -> void:
 
 
 func _on_state(s: String) -> void:
-	if s != "won" and s != "lost":
+	if mode != "playing" or (s != "won" and s != "lost"):
 		return
 	mode = "end"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
 	var won := s == "won"
+	player.active = false
 	var m := match_ref
 	var earned := m.stat_coins
+	var lane := 0
+	if m.breach_lane >= 0:
+		lane = m.breach_lane + 1 if m.dir < 0.0 else m.rows - m.breach_lane
 	if earned > 0:
-		App.add_coins(earned)
+		App.add_coins(earned, m.purse_quarters)
 	if m.endless:
 		# endless cannot be won — always report it as a survival record
 		var record := App.record_endless(m.endless_wave)
@@ -1785,6 +2086,7 @@ func _on_state(s: String) -> void:
 		hud.show_end(false, {
 			"endless": true,
 			"wave": m.endless_wave,
+			"lane": lane,
 			"best": App.endless_best(),
 			"new_record": record,
 			"time": m.time,
@@ -1796,6 +2098,7 @@ func _on_state(s: String) -> void:
 		})
 		return
 	var stars := 0
+	var previous_best := float(App.save.best.get(current_id, 0.0))
 	if won:
 		stars = 1
 		if m.mowers_used == 0:
@@ -1811,6 +2114,11 @@ func _on_state(s: String) -> void:
 	hud.set_prompt("")
 	hud.show_end(won, {
 		"stars": stars,
+		"wave": m.wave_index,
+		"lane": lane,
+		"mowers_used": m.mowers_used,
+		"best": App.save.best.get(current_id, 0.0),
+		"new_record": won and previous_best > 0.0 and m.time < previous_best,
 		"time": m.time,
 		"kills": m.stat_kills,
 		"plants": m.stat_plants,
