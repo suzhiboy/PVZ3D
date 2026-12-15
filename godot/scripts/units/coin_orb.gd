@@ -2,7 +2,6 @@ class_name CoinOrb
 extends Node3D
 
 ## 击杀僵尸掉落的金币：弹出后落地打转，靠近自动吸进钱袋。
-## 目前只累计数量（HUD 钱袋 + 跨局存档），用途待定——商店/解锁已在计划里。
 
 var value := 1
 var collected := false
@@ -11,7 +10,6 @@ var life := 24.0
 var expired := false
 var _vel := Vector3.ZERO
 var _bounces := 0
-var _pulled := false
 var _t := 0.0
 var _spark: MeshInstance3D
 
@@ -36,11 +34,12 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	rotation.y += delta * (2.4 if landed else 7.0)
+	rotation.x = sin(_t * 2.6) * 0.19
 	if _spark:
-		# 反向转，让十字光斑固定朝向镜头，读起来是“在发光”而不是“在翻滚”
-		_spark.rotation.y = -rotation.y
-	if _pulled:
-		return
+		_spark.scale = Vector3.ONE * (1.0 + 0.24 * pow(maxf(0.0,sin(_t * 4.14)),4))
+
+
+func _fall(delta: float) -> void:
 	if not landed:
 		_vel.y -= 9.4 * delta
 		global_position += _vel * delta
@@ -75,12 +74,11 @@ func advance(delta: float, player_pos: Vector3) -> bool:
 	to.y = 0.0
 	var d := to.length()
 	if d < 2.1 and global_position.y < 2.4:
-		_pulled = true
 		var pull := (2.1 - d) * 4.2
 		global_position += to.normalized() * pull * delta
 		global_position.y = move_toward(global_position.y, player_pos.y + 0.55, delta * 3.0)
-		if d < 0.6:
-			return true
+		return d < 0.6
+	_fall(delta)
 	return false
 
 

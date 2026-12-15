@@ -64,16 +64,16 @@ const POOL := {
 const PLANTS := {
 	"sunflower": {
 		"name": "向日葵", "cost": 50, "recharge": 7.0, "hp": 300,
-		"hint": "每隔一段时间产出 25 阳光", "tags": "产阳光",
+		"hint": "种在后排，6 秒后产出第一份 25 阳光", "tags": "产阳光",
 	},
 	"peashooter": {
 		"name": "豌豆射手", "cost": 100, "recharge": 7.0, "hp": 300,
 		"shot": 25, "cadence": 1.35,
-		"hint": "向本行前方的僵尸发射豌豆", "tags": "单体输出",
+		"hint": "种在僵尸来的那一行，自动向前发射豌豆", "tags": "单体输出",
 	},
 	"wallnut": {
 		"name": "坚果墙", "cost": 50, "recharge": 20.0, "hp": 1200,
-		"hint": "厚实的坚果，替植物挡下僵尸", "tags": "防御",
+		"hint": "种在射手前面，挡住僵尸，为射手争取时间", "tags": "防御",
 	},
 	"snowpea": {
 		"name": "寒冰射手", "cost": 175, "recharge": 8.0, "hp": 300,
@@ -91,12 +91,12 @@ const PLANTS := {
 	},
 	"potatomine": {
 		"name": "土豆雷", "cost": 25, "recharge": 12.0, "hp": 300,
-		"hint": "埋下后需要一点时间，踩上就炸", "tags": "陷阱",
+		"hint": "提前 8 秒埋下，红灯闪烁后踩上就炸", "tags": "陷阱",
 	},
 	"threepeater": {
 		"name": "三线射手", "cost": 325, "recharge": 9.0, "hp": 300,
 		"shot": 25, "cadence": 1.5, "rows": 3,
-		"hint": "同时向三条行发射豌豆", "tags": "多行输出",
+		"hint": "同时向本行和上下相邻两行发射豌豆", "tags": "多行输出",
 	},
 	"chomper": {
 		"name": "大嘴花", "cost": 150, "recharge": 10.0, "hp": 300,
@@ -155,7 +155,7 @@ const PLANTS := {
 	"blover": {
 		"name": "三叶草", "cost": 50, "recharge": 15.0, "hp": 250,
 		"one_shot": true,
-		"hint": "强风吹散全场气球僵尸，使用后立即消失", "tags": "一次性 · 反制气球",
+		"hint": "吹走全场气球僵尸，用完消失", "tags": "一次性 · 反制气球",
 	},
 	"sunshroom": {
 		"name": "阳光菇", "cost": 25, "recharge": 8.0, "hp": 300,
@@ -184,6 +184,132 @@ const PLANTS := {
 		"name": "磁力菇", "cost": 100, "recharge": 20.0, "hp": 300,
 		"magnet": 4.6,
 		"hint": "吸走铁桶和头盔，让僵尸露出脑袋", "tags": "夜行 · 破甲",
+	},
+	"twinsunflower": {
+		"name": "双子向日葵", "cost": 150, "recharge": 15.0, "hp": 300,
+		"hint": "每轮结出两枚阳光，可直接种植", "tags": "双倍产出",
+	},
+	"gatlingpea": {
+		"name": "机枪射手", "cost": 350, "recharge": 14.0, "hp": 300,
+		"shot": 25, "shots": 4, "cadence": 1.5,
+		"hint": "向正前方连射四颗豌豆", "tags": "四连发",
+	},
+	"wintermelon": {
+		"name": "冰西瓜", "cost": 400, "recharge": 14.0, "hp": 300,
+		"lob": 80, "cadence": 3.2, "splash": 40, "splash_radius": 2.05, "freeze": 3.2,
+		"hint": "投掷冰西瓜，溅射并减速一片敌人", "tags": "范围减速",
+	},
+	"cabbagepult": {
+		"name": "卷心菜投手", "cost": 100, "recharge": 7.0, "hp": 300,
+		"lob": 50, "cadence": 2.8,
+		"hint": "抛出卷心菜，越过铁门打击目标", "tags": "抛射",
+	},
+	"scaredyshroom": {
+		"name": "胆小菇", "cost": 25, "recharge": 7.0, "hp": 250,
+		"shot": 25, "cadence": 1.45,
+		"hint": "远程喷射孢子，敌人靠近时缩起躲藏", "tags": "夜行 · 远射",
+	},
+	"seashroom": {
+		"name": "海蘑菇", "cost": 0, "recharge": 18.0, "hp": 220,
+		"shot": 25, "cadence": 1.3, "range": 3.4, "aquatic": true,
+		"hint": "直接种在水上，向近处喷射孢子", "tags": "水生 · 短程",
+	},
+	"gloomshroom": {
+		"name": "忧郁菇", "cost": 175, "recharge": 15.0, "hp": 300,
+		"fume": 75, "range": 2.3, "cadence": 1.9,
+		"hint": "向四周喷出穿透铁门的浓雾", "tags": "近身范围",
+	},
+	"splitpea": {
+		"name": "裂荚射手", "cost": 125, "recharge": 7.0, "hp": 300,
+		"shot": 25, "cadence": 1.4,
+		"hint": "向前单发、向后双发，防备后方矿工", "tags": "双向射击",
+	},
+	"cactus": {
+		"name": "仙人掌", "cost": 125, "recharge": 7.0, "hp": 300,
+		"shot": 25, "cadence": 1.4,
+		"hint": "优先扎破本行气球，也能刺伤地面敌人", "tags": "对空",
+	},
+	"cattail": {
+		"name": "香蒲", "cost": 225, "recharge": 12.0, "hp": 300,
+		"shot": 25, "cadence": 0.8, "aquatic": true,
+		"hint": "在水面扎根，追击任意一行的敌人", "tags": "水生 · 追踪",
+	},
+	"cobcannon": {
+		"name": "玉米加农炮", "cost": 500, "recharge": 30.0, "hp": 450,
+		"lob": 1600, "cadence": 30.0,
+		"hint": "自动瞄准最密集的敌群，投出整穗玉米", "tags": "范围爆发",
+	},
+	"coffeebean": {
+		"name": "咖啡豆", "cost": 75, "recharge": 8.0, "hp": 200,
+		"hint": "让周围八格的植物在十秒内加快攻击与生产", "tags": "一次性 · 提神",
+	},
+	"flowerpot": {
+		"name": "花盆", "cost": 25, "recharge": 7.0, "hp": 350,
+		"pot": true,
+		"hint": "为陆地植物垫高底座，植株被吃后还能抵挡一阵", "tags": "陆地底座",
+	},
+	"garlic": {
+		"name": "大蒜", "cost": 50, "recharge": 8.0, "hp": 400,
+		"hint": "被咬时迫使僵尸换到相邻路线", "tags": "引流",
+	},
+	"goldmagnet": {
+		"name": "吸金磁", "cost": 75, "recharge": 10.0, "hp": 300,
+		"cadence": 2.0,
+		"hint": "自动收集院子里的金币", "tags": "自动收集",
+	},
+	"gravebuster": {
+		"name": "墓碑吞噬者", "cost": 75, "recharge": 7.0, "hp": 300,
+		"hint": "吞掉毁灭菇留下的坑或冰车冰道，清出一格土地", "tags": "清障",
+	},
+	"imitater": {
+		"name": "模仿者", "cost": 0, "recharge": 35.0, "hp": 300,
+		"hint": "复制上一次种下的植物，花费相同阳光，独立冷却", "tags": "复制",
+	},
+	"marigold": {
+		"name": "金盏花", "cost": 50, "recharge": 15.0, "hp": 300,
+		"cadence": 16.0,
+		"hint": "定期长出一枚金币", "tags": "产金币",
+	},
+	"plantern": {
+		"name": "路灯花", "cost": 25, "recharge": 12.0, "hp": 300,
+		"range": 3.8,
+		"hint": "照亮周围，揭露潜水与地下的敌人", "tags": "照明 · 侦测",
+	},
+	"spikerock": {
+		"name": "地刺王", "cost": 175, "recharge": 15.0, "hp": 1350,
+		"melee": 42, "cadence": 0.75,
+		"hint": "反复刺伤踩过的敌人，能扎破多辆冰车", "tags": "地面陷阱",
+	},
+	"spikeweed": {
+		"name": "地刺", "cost": 100, "recharge": 7.0, "hp": 300,
+		"melee": 24, "cadence": 0.8,
+		"hint": "刺伤踩过的僵尸，扎破冰车后消失", "tags": "地面陷阱",
+	},
+	"starfruit": {
+		"name": "杨桃", "cost": 125, "recharge": 7.0, "hp": 300,
+		"shot": 25, "cadence": 1.5,
+		"hint": "朝五个方向射出星星，能照顾邻行和后方", "tags": "五向射击",
+	},
+	"tanglekelp": {
+		"name": "缠绕水草", "cost": 25, "recharge": 20.0, "hp": 300,
+		"aquatic": true,
+		"hint": "种在水面，把靠近的僵尸拖入水底", "tags": "水生 · 单杀",
+	},
+	"torchwood": {
+		"name": "火炬树桩", "cost": 175, "recharge": 7.0, "hp": 350,
+		"hint": "点燃经过的豌豆，伤害加倍，冰豌豆先解冻", "tags": "强化豌豆",
+	},
+	"umbrellaleaf": {
+		"name": "叶子保护伞", "cost": 100, "recharge": 8.0, "hp": 300,
+		"hint": "挡开周围九格上方的蹦极僵尸和篮球", "tags": "防空保护",
+	},
+	"boomwallnut": {
+		"name": "爆炸坚果", "cost": 125, "recharge": 21.0, "hp": 300,
+		"hint": "沿本行滚动，撞到第一名敌人后爆炸", "tags": "滚动 · 范围",
+	},
+	"hugewallnut": {
+		"name": "巨型坚果", "cost": 225, "recharge": 32.0, "hp": 300,
+		"hint": "向前滚过整行，碾压沿途的地面僵尸", "tags": "滚动 · 贯穿",
 	},
 }
 
@@ -225,6 +351,56 @@ const ZOMBIES := {
 	"gargantuar": {
 		"name": "巨人僵尸", "hp": 3400.0, "speed": 0.22, "dps": 0.0, "smash": true, "scale": 1.85,
 	},
+	"ducky": {
+		"name": "鸭子救生圈僵尸", "hp": 220.0, "speed": 0.49, "dps": 60.0,
+	},
+	"snorkel": {
+		"name": "潜水僵尸", "hp": 250.0, "speed": 0.55, "dps": 65.0,
+	},
+	"dolphin": {
+		"name": "海豚骑士僵尸", "hp": 380.0, "speed": 0.82, "dps": 60.0,
+		"vault": 1,
+	},
+	"zomboni": {
+		"name": "冰车僵尸", "hp": 1200.0, "speed": 0.46, "dps": 0.0,
+		"smash": true,
+	},
+	"bobsled": {
+		"name": "雪橇僵尸小队", "hp": 670.0, "speed": 0.55, "dps": 85.0,
+	},
+	"jackbox": {
+		"name": "玩偶匣僵尸", "hp": 300.0, "speed": 0.72, "dps": 60.0,
+		"armor": 80,
+	},
+	"digger": {
+		"name": "矿工僵尸", "hp": 250.0, "speed": 0.68, "dps": 60.0,
+		"armor": 80,
+	},
+	"pogo": {
+		"name": "跳跳僵尸", "hp": 330.0, "speed": 0.7, "dps": 60.0,
+		"vault": 99, "armor": 120,
+	},
+	"yeti": {
+		"name": "雪人僵尸", "hp": 1100.0, "speed": 0.53, "dps": 75.0,
+	},
+	"bungee": {
+		"name": "蹦极僵尸", "hp": 320.0, "speed": 0.0, "dps": 0.0,
+	},
+	"ladder": {
+		"name": "梯子僵尸", "hp": 340.0, "speed": 0.58, "dps": 70.0,
+		"armor": 320, "vault": 1,
+	},
+	"catapult": {
+		"name": "投石车僵尸", "hp": 800.0, "speed": 0.36, "dps": 60.0,
+	},
+	"imp": {
+		"name": "小鬼僵尸", "hp": 130.0, "speed": 0.78, "dps": 45.0,
+		"scale": 0.6,
+	},
+	"dr": {
+		"name": "僵王博士", "hp": 4800.0, "speed": 0.19, "dps": 0.0,
+		"scale": 1.65, "smash": true,
+	},
 }
 
 ## Canonical order of the seed bank, grouped: economy → shooters → defence →
@@ -237,7 +413,10 @@ const SEED_ORDER := [
 	"wallnut", "tallnut", "pumpkin",
 	"potatomine", "squash", "chomper", "hypnoshroom", "magnetshroom", "iceshroom",
 	"cherrybomb", "jalapeno", "doomshroom",
-	"lilypad",
+	"lilypad", "twinsunflower", "gatlingpea", "splitpea", "torchwood", "starfruit", "cactus",
+	"seashroom", "tanglekelp", "cattail", "scaredyshroom", "gloomshroom", "cabbagepult",
+	"wintermelon", "cobcannon", "spikeweed", "spikerock", "garlic", "umbrellaleaf", "plantern",
+	"flowerpot", "gravebuster", "coffeebean", "marigold", "goldmagnet", "imitater", "boomwallnut", "hugewallnut",
 ]
 
 const LEVELS := [
@@ -252,7 +431,7 @@ const LEVELS := [
 		"sky": "dawn",
 		"sun": 150,
 		"sky_sun": 11.0,
-		"par": 165.0,
+		"par": 180.0,
 		"seeds": ["sunflower", "peashooter", "wallnut", "potatomine"],
 		"slots": 5,
 		"waves": [
@@ -276,8 +455,8 @@ const LEVELS := [
 		"sky": "noon",
 		"sun": 150,
 		"sky_sun": 10.0,
-		"par": 195.0,
-		"seeds": ["sunflower", "peashooter", "wallnut", "snowpea", "repeater", "kernelpult", "cherrybomb", "jalapeno", "bonkchoy", "snapdragon"],
+		"par": 215.0,
+		"seeds": ["sunflower", "peashooter", "wallnut", "snowpea", "repeater", "kernelpult", "cherrybomb", "jalapeno", "bonkchoy"],
 		"slots": 9,
 		"waves": [
 			{"at": 14.0, "label": "僵尸出现了", "spawns": [{"kind": "basic", "count": 2, "gap": 5.0}]},
@@ -296,7 +475,7 @@ const LEVELS := [
 	{
 		"id": "back-1",
 		"name": "后院 · 泳池",
-		"subtitle": "泳池两行必须先用睡莲铺出落脚点",
+		"subtitle": "睡莲能托住陆生植物，水生植物可直接下水",
 		"chapter": 1,
 		"difficulty": 2,
 		"goal": "铺设睡莲并守住泳池两行",
@@ -305,13 +484,13 @@ const LEVELS := [
 		"sun": 175,
 		"sky_sun": 9.0,
 		"par": 210.0,
-		"seeds": ["sunflower", "peashooter", "lilypad", "threepeater", "laserbean", "snapdragon", "chomper", "snowpea", "pumpkin", "melonpult", "wallnut", "blover"],
+		"seeds": ["sunflower", "peashooter", "lilypad", "threepeater", "blover", "snapdragon", "wallnut", "snowpea", "pumpkin"],
 		"slots": 9,
 		"waves": [
 			{"at": 18.0, "label": "僵尸出现了", "spawns": [{"kind": "basic", "count": 2, "gap": 6.0}]},
 			{"at": 48.0, "label": "路障僵尸", "spawns": [{"kind": "cone"}, {"kind": "basic"}]},
-			{"at": 80.0, "label": "泳池也挡不住", "spawns": [
-				{"kind": "basic", "lane": 2}, {"kind": "cone", "lane": 3}, {"kind": "balloon", "lane": 2},
+			{"at": 80.0, "label": "泳圈与潜水僵尸", "spawns": [
+				{"kind": "ducky", "lane": 2}, {"kind": "snorkel", "lane": 3}, {"kind": "balloon", "lane": 2},
 				{"kind": "basic", "count": 2, "gap": 4.0},
 			]},
 			{"at": 112.0, "label": "铁桶僵尸", "spawns": [{"kind": "bucket"}, {"kind": "screendoor"}, {"kind": "cone", "count": 2, "gap": 4.0}]},
@@ -336,12 +515,12 @@ const LEVELS := [
 		"sun": 125,
 		"sky_sun": 6.5,
 		"par": 230.0,
-		"seeds": ["sunflower", "sunshroom", "peashooter", "laserbean", "snapdragon", "magnetshroom", "wallnut", "iceshroom", "doomshroom", "blover"],
+		"seeds": ["sunshroom", "puffshroom", "peashooter", "laserbean", "blover", "magnetshroom", "wallnut", "iceshroom", "doomshroom"],
 		"slots": 9,
 		"waves": [
 			{"at": 20.0, "label": "僵尸出现了", "spawns": [{"kind": "basic", "count": 2, "gap": 4.0}]},
 			{"at": 50.0, "label": "路障僵尸", "spawns": [{"kind": "cone", "count": 2, "gap": 3.0}]},
-			{"at": 82.0, "label": "报纸僵尸", "spawns": [{"kind": "newspaper", "count": 2, "gap": 5.0}, {"kind": "basic"}]},
+			{"at": 82.0, "label": "报纸僵尸", "spawns": [{"kind": "newspaper", "count": 2, "gap": 5.0}, {"kind": "jackbox"}]},
 			{"at": 115.0, "label": "舞王僵尸", "spawns": [{"kind": "dancer"}, {"kind": "bucket", "count": 2, "gap": 4.0}]},
 			{"at": 150.0, "label": "一大波僵尸正在接近", "big": true, "spawns": [
 				{"kind": "flag"}, {"kind": "football"}, {"kind": "bucket", "count": 2, "gap": 4.0},
@@ -361,7 +540,7 @@ const LEVELS := [
 			{"at": 16.0, "label": "试探攻势", "spawns": [{"kind": "basic", "count": 2, "gap": 4.0}]},
 			{"at": 46.0, "label": "报纸僵尸", "spawns": [{"kind": "newspaper"}, {"kind": "basic", "count": 2, "gap": 4.0}]},
 			{"at": 78.0, "label": "撑杆突袭", "spawns": [{"kind": "pole"}, {"kind": "newspaper"}]},
-			{"at": 112.0, "label": "低光压力", "spawns": [{"kind": "pole", "count": 2, "gap": 4.0}, {"kind": "cone", "count": 2, "gap": 3.0}]},
+			{"at": 112.0, "label": "跳跳突袭", "spawns": [{"kind": "pogo", "count": 2, "gap": 4.0}, {"kind": "cone", "count": 2, "gap": 3.0}]},
 			{"at": 148.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "newspaper", "count": 3, "gap": 3.0}, {"kind": "pole", "count": 2, "gap": 4.0}]},
 			{"at": 188.0, "label": "最后一波", "big": true, "spawns": [{"kind": "flag"}, {"kind": "pole", "count": 3, "gap": 3.0}, {"kind": "newspaper", "count": 3, "gap": 2.0}, {"kind": "cone", "count": 2, "gap": 3.0}]}
 		]
@@ -373,7 +552,7 @@ const LEVELS := [
 		"waves": [
 			{"at": 18.0, "label": "水面试探", "spawns": [{"kind": "basic", "count": 2, "gap": 5.0}]},
 			{"at": 50.0, "label": "气球出现", "spawns": [{"kind": "balloon", "lane": 2}, {"kind": "basic", "count": 2, "gap": 4.0}]},
-			{"at": 84.0, "label": "铁桶压境", "spawns": [{"kind": "bucket", "lane": 3}, {"kind": "balloon", "lane": 2}, {"kind": "cone"}]},
+			{"at": 84.0, "label": "海豚骑士", "spawns": [{"kind": "dolphin", "lane": 3}, {"kind": "balloon", "lane": 2}, {"kind": "cone"}]},
 			{"at": 118.0, "label": "双线水压", "spawns": [{"kind": "balloon", "count": 2, "gap": 4.0}, {"kind": "bucket", "count": 2, "gap": 5.0}]},
 			{"at": 154.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "screendoor"}, {"kind": "balloon", "count": 3, "gap": 3.0}]},
 			{"at": 194.0, "label": "最后一波", "big": true, "spawns": [{"kind": "flag"}, {"kind": "bucket", "count": 3, "gap": 4.0}, {"kind": "balloon", "count": 3, "gap": 3.0}, {"kind": "cone", "count": 2, "gap": 3.0}]}
@@ -386,9 +565,9 @@ const LEVELS := [
 		"waves": [
 			{"at": 18.0, "label": "装甲试探", "spawns": [{"kind": "cone", "count": 2, "gap": 4.0}]},
 			{"at": 50.0, "label": "铁桶僵尸", "spawns": [{"kind": "bucket"}, {"kind": "screendoor"}]},
-			{"at": 84.0, "label": "重装混合", "spawns": [{"kind": "football"}, {"kind": "bucket"}, {"kind": "cone", "count": 2, "gap": 3.0}]},
-			{"at": 120.0, "label": "装甲洪流", "spawns": [{"kind": "screendoor", "count": 2, "gap": 4.0}, {"kind": "football"}, {"kind": "bucket", "count": 2, "gap": 4.0}]},
-			{"at": 158.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "football", "count": 2, "gap": 5.0}, {"kind": "screendoor", "count": 2, "gap": 3.0}]},
+			{"at": 84.0, "label": "重装混合", "spawns": [{"kind": "football"}, {"kind": "ladder"}, {"kind": "cone", "count": 2, "gap": 3.0}]},
+			{"at": 120.0, "label": "装甲洪流", "spawns": [{"kind": "screendoor", "count": 2, "gap": 4.0}, {"kind": "zomboni", "lane": 1}, {"kind": "bucket", "count": 2, "gap": 4.0}]},
+			{"at": 158.0, "label": "雪橇小队", "spawns": [{"kind": "flag"}, {"kind": "bobsled", "lane": 1}, {"kind": "football", "count": 2, "gap": 5.0}, {"kind": "screendoor", "count": 2, "gap": 3.0}]},
 			{"at": 200.0, "label": "最后一波", "big": true, "spawns": [{"kind": "flag"}, {"kind": "football", "count": 2, "gap": 4.0}, {"kind": "bucket", "count": 3, "gap": 3.0}, {"kind": "screendoor", "count": 2, "gap": 3.0}]}
 		]
 	},
@@ -398,10 +577,10 @@ const LEVELS := [
 		"seeds": ["sunflower", "peashooter", "lilypad", "threepeater", "snapdragon", "wallnut", "pumpkin", "blover", "squash"], "slots": 9,
 		"waves": [
 			{"at": 18.0, "label": "陆路试探", "spawns": [{"kind": "basic", "lane": 0, "count": 2, "gap": 4.0}]},
-			{"at": 50.0, "label": "水路推进", "spawns": [{"kind": "basic", "lane": 2}, {"kind": "cone", "lane": 3}]},
-			{"at": 84.0, "label": "交替混合", "spawns": [{"kind": "pole", "lane": 1}, {"kind": "balloon", "lane": 2}, {"kind": "cone", "lane": 4}]},
+			{"at": 50.0, "label": "水路推进", "spawns": [{"kind": "snorkel", "lane": 2}, {"kind": "cone", "lane": 3}]},
+			{"at": 84.0, "label": "交替混合", "spawns": [{"kind": "digger", "lane": 1}, {"kind": "balloon", "lane": 2}, {"kind": "cone", "lane": 4}]},
 			{"at": 120.0, "label": "两面夹击", "spawns": [{"kind": "bucket", "lane": 0}, {"kind": "screendoor", "lane": 3}, {"kind": "balloon", "count": 2, "gap": 4.0}]},
-			{"at": 160.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "pole", "count": 2, "gap": 4.0}, {"kind": "bucket", "lane": 2}, {"kind": "cone", "lane": 4}]},
+			{"at": 160.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "pole", "count": 2, "gap": 4.0}, {"kind": "dolphin", "lane": 2}, {"kind": "cone", "lane": 4}]},
 			{"at": 202.0, "label": "最后一波", "big": true, "spawns": [{"kind": "flag"}, {"kind": "bucket", "count": 2, "gap": 4.0}, {"kind": "balloon", "count": 3, "gap": 3.0}, {"kind": "screendoor", "count": 2, "gap": 3.0}]}
 		]
 	},
@@ -434,27 +613,27 @@ const LEVELS := [
 	{
 		"id": "front-7", "name": "前院 · 巨人警报", "subtitle": "警报拉响，巨人僵尸终于踏入前院", "chapter": 3, "difficulty": 5,
 		"goal": "为巨人僵尸准备足够的爆发与控制", "yard": "front", "sky": "noon", "sun": 250, "sky_sun": 8.5, "par": 275.0,
-		"seeds": ["sunflower", "repeater", "threepeater", "melonpult", "wallnut", "tallnut", "pumpkin", "cherrybomb", "jalapeno"], "slots": 9,
+		"seeds": ["sunflower", "repeater", "threepeater", "melonpult", "wallnut", "tallnut", "umbrellaleaf", "cherrybomb", "jalapeno"], "slots": 9,
 		"waves": [
 			{"at": 20.0, "label": "警戒试探", "spawns": [{"kind": "cone", "count": 2, "gap": 4.0}]},
-			{"at": 56.0, "label": "重装信号", "spawns": [{"kind": "bucket"}, {"kind": "football"}]},
-			{"at": 94.0, "label": "多线混战", "spawns": [{"kind": "pole"}, {"kind": "screendoor"}, {"kind": "bucket", "count": 2, "gap": 4.0}]},
+			{"at": 56.0, "label": "后排遇袭", "spawns": [{"kind": "catapult"}, {"kind": "football"}]},
+			{"at": 94.0, "label": "多线混战", "spawns": [{"kind": "bungee"}, {"kind": "screendoor"}, {"kind": "bucket", "count": 2, "gap": 4.0}]},
 			{"at": 134.0, "label": "巨人预兆", "spawns": [{"kind": "football", "count": 2, "gap": 5.0}, {"kind": "screendoor", "count": 2, "gap": 3.0}]},
-			{"at": 176.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "bucket", "count": 3, "gap": 3.0}, {"kind": "football"}]},
+			{"at": 176.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "bucket", "count": 3, "gap": 3.0}, {"kind": "yeti"}]},
 			{"at": 220.0, "label": "最后一波", "big": true, "spawns": [{"kind": "flag"}, {"kind": "gargantuar"}, {"kind": "football", "count": 2, "gap": 4.0}, {"kind": "bucket", "count": 3, "gap": 3.0}]}
 		]
 	},
 	{
 		"id": "back-5", "name": "后院 · 最终泳池", "subtitle": "最后的泳池战役，所有路线同时告急", "chapter": 3, "difficulty": 5,
 		"goal": "守住泳池并完成最终旗帜波", "yard": "back", "sky": "pool", "sun": 250, "sky_sun": 8.0, "par": 290.0,
-		"seeds": ["sunflower", "lilypad", "threepeater", "melonpult", "tallnut", "pumpkin", "blover", "cherrybomb", "jalapeno"], "slots": 9,
+		"seeds": ["sunflower", "lilypad", "splitpea", "threepeater", "melonpult", "tallnut", "blover", "cherrybomb", "jalapeno"], "slots": 9,
 		"waves": [
 			{"at": 20.0, "label": "最终试探", "spawns": [{"kind": "basic", "count": 3, "gap": 3.0}]},
-			{"at": 58.0, "label": "水陆齐进", "spawns": [{"kind": "cone", "lane": 0}, {"kind": "balloon", "lane": 2}, {"kind": "pole", "lane": 4}]},
-			{"at": 98.0, "label": "第一轮混战", "spawns": [{"kind": "bucket", "count": 2, "gap": 4.0}, {"kind": "screendoor"}, {"kind": "balloon", "count": 2, "gap": 3.0}]},
-			{"at": 140.0, "label": "资源压力", "spawns": [{"kind": "football"}, {"kind": "bucket", "count": 3, "gap": 3.0}, {"kind": "balloon", "count": 3, "gap": 3.0}]},
+			{"at": 58.0, "label": "水陆齐进", "spawns": [{"kind": "digger", "lane": 0}, {"kind": "balloon", "lane": 2}, {"kind": "pole", "lane": 4}]},
+			{"at": 98.0, "label": "第一轮混战", "spawns": [{"kind": "bucket", "count": 2, "gap": 4.0}, {"kind": "ladder", "lane": 1}, {"kind": "balloon", "count": 2, "gap": 3.0}]},
+			{"at": 140.0, "label": "资源压力", "spawns": [{"kind": "catapult", "lane": 4}, {"kind": "bucket", "count": 3, "gap": 3.0}, {"kind": "balloon", "count": 3, "gap": 3.0}]},
 			{"at": 184.0, "label": "预备决战", "spawns": [{"kind": "flag"}, {"kind": "screendoor", "count": 2, "gap": 3.0}, {"kind": "football", "count": 2, "gap": 4.0}]},
-			{"at": 230.0, "label": "最后一波", "big": true, "spawns": [{"kind": "flag"}, {"kind": "gargantuar"}, {"kind": "bucket", "count": 3, "gap": 3.0}, {"kind": "balloon", "count": 3, "gap": 3.0}, {"kind": "screendoor", "count": 2, "gap": 3.0}]}
+			{"at": 230.0, "label": "僵王博士驾到", "big": true, "spawns": [{"kind": "flag"}, {"kind": "dr", "lane": 1}, {"kind": "bucket", "count": 3, "gap": 3.0}, {"kind": "balloon", "count": 3, "gap": 3.0}, {"kind": "screendoor", "count": 2, "gap": 3.0}]}
 		]
 	},
 ]
@@ -471,8 +650,7 @@ const ENDLESS := {
 	"sun": 250,
 	"sky_sun": 8.0,
 	"par": 0.0,
-	"seeds": ["sunflower", "peashooter", "bonkchoy", "snapdragon", "laserbean", "blover", "wallnut", "repeater", "snowpea", "kernelpult",
-		"melonpult", "pumpkin", "cherrybomb", "jalapeno", "threepeater", "tallnut"],
+	"seeds": ["sunflower", "peashooter", "bonkchoy", "snapdragon", "laserbean", "blover", "wallnut", "repeater", "snowpea"],
 	"slots": 9,
 	"waves": [],
 	"endless": true,
@@ -491,6 +669,15 @@ const ENDLESS_ROSTER := [
 	{"kind": "balloon", "cost": 2.6, "from": 7, "weight": 1.1},
 	{"kind": "football", "cost": 4.0, "from": 9, "weight": 1.0},
 	{"kind": "dancer", "cost": 5.0, "from": 11, "weight": 0.9},
+	{"kind": "zomboni", "cost": 5.14, "from": 8, "weight": 0.7},
+	{"kind": "bobsled", "cost": 3.31, "from": 10, "weight": 0.7},
+	{"kind": "jackbox", "cost": 2.03, "from": 6, "weight": 0.7},
+	{"kind": "digger", "cost": 1.86, "from": 7, "weight": 0.7},
+	{"kind": "pogo", "cost": 2.14, "from": 6, "weight": 0.7},
+	{"kind": "yeti", "cost": 4.79, "from": 13, "weight": 0.33},
+	{"kind": "bungee", "cost": 2.1, "from": 9, "weight": 0.7},
+	{"kind": "ladder", "cost": 2.17, "from": 8, "weight": 0.7},
+	{"kind": "catapult", "cost": 3.76, "from": 11, "weight": 0.7},
 	{"kind": "gargantuar", "cost": 10.0, "from": 14, "weight": 0.55},
 ]
 
@@ -504,6 +691,60 @@ static func endless_roster(wave: int) -> Array:
 	return out if out.size() > 0 else [ENDLESS_ROSTER[0]]
 
 
+static func zombie_hint(kind: String) -> String:
+	match kind:
+		"ducky":
+			return "抱着鸭子泳圈从泳池进攻，海蘑菇可以拦住它。"
+		"snorkel":
+			return "潜入水中躲过直射，啃食时浮出水面。用缠绕水草对付它。"
+		"dolphin":
+			return "骑海豚越过第一株植物，高坚果能将它拦下。"
+		"zomboni":
+			return "沿途压平植物并留下冰道，地刺能扎破轮胎。"
+		"bobsled":
+			return "在冰道上滑行更快，用火爆辣椒融化冰道。"
+		"jackbox":
+			return "靠近植物时打开玩偶匣，引爆前可用磁力菇吸走匣子。"
+		"digger":
+			return "从地下钻到后排再折返，裂荚射手可以向后射击。"
+		"pogo":
+			return "连续跃过植物，高坚果或磁力菇能让它停下。"
+		"yeti":
+			return "稍作停留就会逃跑，及时击败它可得额外金币。"
+		"bungee":
+			return "从天而降偷走一株植物，叶子保护伞可以弹开它。"
+		"ladder":
+			return "架梯翻过坚果和南瓜，后面的僵尸也能跟着爬。"
+		"catapult":
+			return "停在远处投出篮球攻击后排，用叶子保护伞挡住。"
+		"imp":
+			return "被巨人扔到阵线后方，移动很快。"
+		"dr":
+			return "驾驭巨型机甲，召唤援军并压碎前方植物。"
+		"cone":
+			return "路障让它更耐打。集中火力，或用大嘴花直接吞掉。"
+		"bucket":
+			return "铁桶需要大量豌豆，寒冰射手能拖慢它的脚步。"
+		"flag":
+			return "旗手出现意味着这一波要来了。"
+		"newspaper":
+			return "报纸被打掉之后它会暴走，提前用坚果挡住。"
+		"football":
+			return "橄榄球头盔极硬，用樱桃炸弹或大嘴花处理。"
+		"pole":
+			return "撑杆僵尸会跳过第一株植物。高坚果会挡住它的撑杆跳。"
+		"screendoor":
+			return "铁门抵挡直射物。玉米/西瓜抛射和大喷菇的穿透可以绕过铁门。"
+		"balloon":
+			return "气球僵尸飞过植物，普通豌豆打不中。三叶草、激光豆和抛射植物可以拦截。"
+		"dancer":
+			return "舞王会召唤伴舞，范围伤害是最好答案。"
+		"gargantuar":
+			return "巨人只砸正前方第一株植物。用小推车或大量输出对付它，魅惑后会转为友军。"
+		_:
+			return "最普通的僵尸，一只豌豆射手就能解决。"
+
+
 ## Kinds that can actually appear as a wave (backup dancers are summoned).
 static func zombie_kinds() -> Array:
 	var out: Array = []
@@ -514,8 +755,22 @@ static func zombie_kinds() -> Array:
 
 
 ## 金币掉落表：击杀时的掉率与枚数。越硬的僵尸赏金越高；
-## 伴舞掉率低（它自己没出场费）。金币目前只进钱袋，用途待定。
+## 伴舞掉率低（它自己没出场费）。
 const COIN_TABLE := {
+	"ducky": {"chance": 0.42, "n": 1},
+	"snorkel": {"chance": 0.42, "n": 1},
+	"dolphin": {"chance": 0.42, "n": 1},
+	"zomboni": {"chance": 1.0, "n": 2},
+	"bobsled": {"chance": 0.42, "n": 2},
+	"jackbox": {"chance": 0.42, "n": 1},
+	"digger": {"chance": 0.42, "n": 1},
+	"pogo": {"chance": 0.42, "n": 1},
+	"yeti": {"chance": 1.0, "n": 5},
+	"bungee": {"chance": 0.42, "n": 1},
+	"ladder": {"chance": 0.42, "n": 1},
+	"catapult": {"chance": 0.42, "n": 2},
+	"imp": {"chance": 0.42, "n": 1},
+	"dr": {"chance": 1.0, "n": 8},
 	"basic": {"chance": 0.32, "n": 1},
 	"cone": {"chance": 0.36, "n": 1},
 	"flag": {"chance": 0.40, "n": 1},

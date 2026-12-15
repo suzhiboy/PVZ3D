@@ -35,19 +35,16 @@ func _process(delta: float) -> void:
 	if collected:
 		return
 	_t += delta
-	rotation.y += delta * 0.8
-	if _halo:
-		_halo.rotation.y = -rotation.y
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		# Keep the radial face legible from every approach, including upstairs.
+		global_basis = camera.global_basis.orthonormalized().scaled(scale)
 	var pulse := 1.0 + sin(_t * 3.0) * 0.06
 	if _core:
-		_core.scale = Vector3.ONE * pulse * 0.85
+		_core.rotation.z += delta * 0.43
+		_core.scale = Vector3.ONE * pulse * (0.79 if value < 25 else 1.0)
 	if _halo:
-		_halo.scale = Vector3(0.5, 0.5, 0.5) * (1.0 + sin(_t * 3.0) * 0.12)
-	if not landed:
-		position.y -= vy * delta
-		if position.y <= 0.34:
-			position.y = 0.34
-			landed = true
+		_halo.scale = Vector3.ONE * (1.0 + sin(_t * 3.0) * 0.12)
 
 
 ## Returns true only when the player reaches this orb. Expiry is reported via
@@ -55,6 +52,11 @@ func _process(delta: float) -> void:
 func advance(delta: float, player_pos: Vector3, magnet: bool) -> bool:
 	if collected or expired:
 		return false
+	if not landed:
+		position.y -= vy * delta
+		if position.y <= 0.34:
+			position.y = 0.34
+			landed = true
 	if landed:
 		life -= delta
 		if life <= 0.0:

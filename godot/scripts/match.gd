@@ -4,10 +4,13 @@ extends Node3D
 ## The match simulation: lawn grid, planting, zombies, peas, sun, mowers, waves.
 
 signal sun_changed(value: int)
+signal coins_changed(balance: int)
 signal wave_banner(text: String, big: bool)
 signal state_changed(state: String)
 signal seed_used(index: int)
 signal spare_dropped(lane: int, left: int)
+
+const SHOVE_COOLDOWN := 2.6
 
 var level: Dictionary
 var yard: Dictionary
@@ -20,6 +23,7 @@ var goal_x := 0.0
 var sun := 150
 var selected := ""
 var state := "playing"
+var breach_lane := -1
 var time := 0.0
 var wave_index := 0
 var wave_label := ""
@@ -52,6 +56,7 @@ var shove_kills := 0
 var stat_kills := 0
 var stat_sun := 0
 var stat_coins := 0
+var purse_quarters := 0
 var stat_plants := 0
 var mowers_used := 0
 var spares_left := 0
@@ -60,13 +65,20 @@ var player: PlayerController
 var world: WorldBuilder
 var seeds: Array = []
 
+var rolling_nuts: Array[PlantUnit] = []
+var _previous_seed := ""
+var _specials := preload("res://scripts/garden_rules.gd").new()
 var _ghost: Node3D
 var _ghost_kind := ""
 var _highlight: MeshInstance3D
 var _grid: MeshInstance3D
 var _aim := Vector2i(-1, -1)
 var _aim_ok := false
+var _denied_seed := ""
+var _denied_until := 0.0
 var _shake_cb: Callable
+var _burst_mesh: SphereMesh
+var _burst_materials: Dictionary = {}
 
 
 func setup(p_level: Dictionary, p_player: PlayerController, p_world: WorldBuilder,
@@ -80,6 +92,7 @@ func setup(p_level: Dictionary, p_player: PlayerController, p_world: WorldBuilde
 	dir = float(Data.zombie_dir(yard))
 	goal_x = float(yard["goal_x"])
 	escape_x = float(yard["x1"]) + 5.0 if dir < 0.0 else float(yard["x0"]) - 5.0
+	purse_quarters = int(App.save.get("purse_quarters", 0))
 	sun = int(level["sun"]) + App.starting_sun_bonus()
 	player = p_player
 	world = p_world
@@ -121,10 +134,8 @@ func _normalise_seeds(p_level: Dictionary, requested: Array) -> Array:
 
 func _build_mowers() -> void:
 	for r in range(rows):
-		if Data.is_water(yard, r):
-			continue
 		var m := LawnMower.new()
-		m.setup(r, Vector3(float(yard["mower_x"]), 0.02, Data.row_z(yard, r)), -dir)
+		m.setup(r, Vector3(float(yard["mower_x"]), _mower_y(r), Data.row_z(yard, r)), -dir)
 		add_child(m)
 		mowers.append(m)
 	# spare mowers bought in the store are held back, then spent on the first
@@ -137,7 +148,7 @@ func _build_queue() -> void:
 		# no scripted queue — waves are generated while the match runs
 		spawn_queue = []
 		next_wave_t = float(level.get("first_wave", 18.0))
-		wave_interval = 12.0
+		wave_interval = next_wave_t
 		return
 	var q: Array = []
 	for wi in range(level["waves"].size()):
@@ -210,54 +221,75 @@ func is_water_cell(cell: Vector2i) -> bool:
 
 func plant_y(cell: Vector2i) -> float:
 	if not is_water_cell(cell):
-		return Data.PLANT_Y
+		return Data.PLANT_Y + (0.337 if pads.has(cell) else 0.0)
 	var base := float(Data.POOL["surface_y"])
 	return base + (0.07 if pads.has(cell) else 0.02)
 
 
 func can_plant(cell: Vector2i, kind: String) -> bool:
+	return _plant_issue(cell, kind).is_empty()
+
+
+## Keep the preview, click validation and HUD on the same placement rules.
+func _seed_issue(packet: String) -> String:
+	if not Data.PLANTS.has(packet):
+		return "先选择植物"
+	var kind := _previous_seed if packet == "imitater" else packet
+	if kind.is_empty():
+		return "先种下一株植物，模仿者才能复制"
+	var cd := float(cooldowns.get(packet, 0.0))
+	if cd > 0.01:
+		return "%s还需冷却 %d 秒" % [Data.plant(packet).name, ceili(cd)]
+	var missing := int(Data.plant(kind).cost) - sun
+	if missing > 0:
+		return "种%s还差 %d 阳光" % [Data.plant(kind).name, missing]
+	return ""
+
+
+func _plant_issue(cell: Vector2i, packet: String) -> String:
+	var issue := _seed_issue(packet)
+	if not issue.is_empty():
+		return issue
 	if cell.x < 0 or cell.x >= cols or cell.y < 0 or cell.y >= rows:
-		return false
-	if kind == "" or not Data.PLANTS.has(kind):
-		return false
-	if craters.has(cell):
-		return false
+		return "看向草坪选一格"
+	var kind := _previous_seed if packet == "imitater" else packet
+	if craters.has(cell) and kind != "gravebuster":
+		return "地面受阻，还剩 %d 秒 · 可用墓碑吞噬者清理" % ceili(craters[cell])
+	if not craters.has(cell) and kind == "gravebuster":
+		return "请对准弹坑或冰道"
 	var def := Data.plant(kind)
 	var water := is_water_cell(cell)
-	if kind == "pumpkin":
-		# the shell sits in the same cell as the plant it protects
-		if water or shells.has(cell):
-			return false
-	elif bool(def.get("water", false)):
-		if not water or plants.has(cell) or pads.has(cell) or shells.has(cell):
-			return false
-	elif water and not pads.has(cell):
-		return false
+	if kind == "flowerpot":
+		if water or pads.has(cell) or plants.has(cell) or shells.has(cell):
+			return "花盆需要一格空地"
+	elif bool(def.get("aquatic", false)) or bool(def.get("water", false)):
+		if not water or pads.has(cell) or plants.has(cell) or shells.has(cell):
+			return "%s需要一格空旷的水面" % def.name
+	elif kind == "pumpkin":
+		if shells.has(cell):
+			return "这一格已经有南瓜头了"
+		if water and (not pads.has(cell) or not plants.has(cell)):
+			return "请先在睡莲上种一株陆生植物"
 	elif plants.has(cell):
-		return false
-	if sun < int(def["cost"]):
-		return false
-	if float(cooldowns.get(kind, 0.0)) > 0.01:
-		return false
-	return true
+		return "这一格已经有植物了 · 按 Q 铲除"
+	elif water and not pads.has(cell) and kind != "gravebuster":
+		return "水面上需要先种睡莲"
+	return ""
 
 
 func select_seed(kind: String) -> void:
 	if kind != "" and not seeds.has(kind):
 		return
-	if kind == "":
+	_denied_seed = ""
+	if kind == "" or selected == kind:
 		selected = ""
 		_clear_ghost()
 		App.sfx("click", -6.0)
 		return
-	var def := Data.plant(kind)
-	if float(cooldowns.get(kind, 0.0)) > 0.01 or sun < int(def["cost"]):
+	if not _seed_issue(kind).is_empty():
+		_denied_seed = kind
+		_denied_until = time + 1.5
 		App.sfx("deny", -8.0)
-		return
-	if selected == kind:
-		selected = ""
-		_clear_ghost()
-		App.sfx("click", -6.0)
 		return
 	selected = kind
 	_make_ghost(kind)
@@ -266,13 +298,17 @@ func select_seed(kind: String) -> void:
 
 func _make_ghost(kind: String) -> void:
 	_clear_ghost()
+	if kind == "imitater" and _previous_seed != "":
+		kind = _previous_seed
 	var rig := Art.plant_model(kind)
 	_ghost = rig.root
 	_ghost_kind = kind
+	_ghost.rotation.y = PlantUnit.visual_yaw(kind, -dir)
 	for mi in rig.parts:
 		if mi.material_override:
 			var dup: Material = mi.material_override.duplicate()
 			if dup is ShaderMaterial:
+				(dup as ShaderMaterial).next_pass = null
 				(dup as ShaderMaterial).shader = Art.TOON_ALPHA
 				(dup as ShaderMaterial).set_shader_parameter("alpha", 0.55)
 			mi.material_override = dup
@@ -283,26 +319,43 @@ func _make_ghost(kind: String) -> void:
 
 func _clear_ghost() -> void:
 	if is_instance_valid(_ghost):
+		_ghost.hide()
 		_ghost.queue_free()
 	_ghost = null
 	_ghost_kind = ""
+	_aim_ok = false
+	_highlight.hide()
 
 
 # --- planting --------------------------------------------------------------
 
 func plant_here() -> bool:
-	if selected == "" or _aim.x < 0:
+	if selected.is_empty():
 		return false
-	return plant_at(_aim, selected)
+	# A mouse motion and a click can both arrive between simulation steps.
+	_aim = aim_cell()
+	_denied_seed = ""
+	if not plant_at(_aim, selected):
+		return false
+	var slot := seeds.find(selected)
+	selected = ""
+	_clear_ghost()
+	seed_used.emit(slot)
+	return true
 
 
 func plant_at(cell: Vector2i, kind: String) -> bool:
 	if not can_plant(cell, kind):
 		App.sfx("deny", -8.0)
 		return false
+	var packet := kind
+	if packet == "imitater":
+		kind = _previous_seed
+	else:
+		_previous_seed = kind
 	var def := Data.plant(kind)
 	sun -= int(def["cost"])
-	cooldowns[kind] = float(def["recharge"])
+	cooldowns[packet] = float(Data.plant(packet)["recharge"])
 	stat_plants += 1
 	sun_changed.emit(sun)
 
@@ -311,9 +364,12 @@ func plant_at(cell: Vector2i, kind: String) -> bool:
 	var unit := PlantUnit.new()
 	unit.setup(kind, cell.x, cell.y, pos, -dir, is_water_cell(cell))
 	add_child(unit)
-	if kind == "pumpkin":
+	_specials.planted(self, unit, packet)
+	if kind in ["boomwallnut", "hugewallnut"]:
+		rolling_nuts.append(unit)
+	elif kind == "pumpkin":
 		shells[cell] = unit
-	elif bool(def.get("water", false)):
+	elif kind == "flowerpot" or bool(def.get("water", false)):
 		pads[cell] = unit
 	else:
 		plants[cell] = unit
@@ -327,38 +383,22 @@ func plant_at(cell: Vector2i, kind: String) -> bool:
 	return true
 
 
-func dig_here() -> bool:
-	if _aim.x < 0:
+func dig_here(cell: Vector2i = _aim) -> bool:
+	if cell.x < 0:
 		return false
-	var p = plants.get(_aim)
-	if p != null and is_instance_valid(p):
-		plants.erase(_aim)
-		var back := int(round(float(Data.plant(p.kind)["cost"]) * App.shovel_refund()))
-		if back > 0:
-			sun += back
-			stat_sun += back
-			sun_changed.emit(sun)
+	_aim = cell
+	_denied_seed = ""
+	for layer in [plants, shells, pads]:
+		var p: PlantUnit = layer.get(cell)
+		if not is_instance_valid(p) or p.dead:
+			continue
+		layer.erase(cell)
+		_refund_shovel(p)
 		p.die("dug")
 		App.sfx_at("dig", p.global_position, -3.0)
 		player.play_trowel(false)
-		_burst(p.global_position + Vector3(0, 0.2, 0), Color("#8a6a44"), 10, 1.8, 0.08)
-		return true
-	var sh = shells.get(_aim)
-	if sh != null and is_instance_valid(sh):
-		shells.erase(_aim)
-		_refund_shovel(sh)
-		sh.die("dug")
-		App.sfx_at("dig", sh.global_position, -3.0)
-		player.play_trowel(false)
-		_burst(sh.global_position + Vector3(0, 0.2, 0), Color("#c98a44"), 10, 1.8, 0.08)
-		return true
-	var pad = pads.get(_aim)
-	if pad != null and is_instance_valid(pad):
-		pads.erase(_aim)
-		_refund_shovel(pad)
-		pad.die()
-		App.sfx_at("dig", pad.global_position, -3.0)
-		player.play_trowel(false)
+		var tint := Color("#c98a44") if p.kind == "pumpkin" else Color("#8a6a44")
+		_burst(p.global_position + Vector3(0, 0.2, 0), tint, 10, 1.8, 0.08)
 		return true
 	App.sfx("deny", -10.0)
 	return false
@@ -373,25 +413,47 @@ func _refund_shovel(p: PlantUnit) -> void:
 	sun_changed.emit(sun)
 
 
+func _mower_y(lane: int) -> float:
+	return float(Data.POOL["surface_y"]) + 0.08 if Data.is_water(yard, lane) else 0.02
+
+
+## The HUD and E use the same cone. A direct aim wins over a nearer object
+## at the edge, with distance breaking ties along a single line of sight.
+func _pickup_target() -> Node3D:
+	if suns.is_empty() and coins.is_empty():
+		return null
+	var eye := player.camera.global_position
+	var forward := player.look_dir()
+	var best: Node3D
+	var alignment := 0.86
+	var best_distance := INF
+	for group in [suns, coins]:
+		for orb in group:
+			if not is_instance_valid(orb) or orb.collected or orb.expired:
+				continue
+			var offset: Vector3 = orb.global_position - eye
+			var distance := offset.length()
+			if distance <= 0.001 or distance > 9.0:
+				continue
+			var dot := offset.dot(forward) / distance
+			if dot < 0.86 or (dot < alignment and not is_equal_approx(dot, alignment)):
+				continue
+			if is_equal_approx(dot, alignment) and distance >= best_distance:
+				continue
+			alignment = dot
+			best_distance = distance
+			best = orb
+	return best
+
+
 func collect_nearby() -> bool:
-	var eye := player.eye_position()
-	var best: SunOrb = null
-	var best_d := 99.0
-	for s in suns:
-		if not is_instance_valid(s) or s.collected or s.expired:
-			continue
-		var d: float = s.global_position.distance_to(eye)
-		if d > 9.0:
-			continue
-		var to: Vector3 = (s.global_position - eye).normalized()
-		if to.dot(player.look_dir()) < 0.86:
-			continue
-		if d < best_d:
-			best_d = d
-			best = s
-	if best == null:
-		return _collect_coin_in_view()
-	_collect(best)
+	var target := _pickup_target()
+	if target is SunOrb:
+		_collect(target)
+	elif target is CoinOrb:
+		_collect_coin(target)
+	else:
+		return false
 	return true
 
 
@@ -409,10 +471,10 @@ func _collect(s: SunOrb) -> void:
 
 # --- combat ----------------------------------------------------------------
 
-func lane_has_zombie(row: int, from_x: float, reach := 99.0) -> bool:
-	var attack := -dir
+func lane_has_zombie(row: int, from_x: float, reach := 99.0, backward := false) -> bool:
+	var attack := dir if backward else -dir
 	for z in zombies:
-		if not is_instance_valid(z) or z.dead or z.charmed or z.lane != row:
+		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.flying > 0.0 or z.lane != row:
 			continue
 		var ahead: float = (z.global_position.x - from_x) * attack
 		if ahead > -0.25 and ahead <= reach:
@@ -421,12 +483,14 @@ func lane_has_zombie(row: int, from_x: float, reach := 99.0) -> bool:
 
 
 ## Closest zombie ahead of `origin_x` in `lane`, ignoring charmed ones.
-func frontmost_zombie(lane_i: int, origin_x: float, max_range := 99.0) -> ZombieUnit:
+func frontmost_zombie(lane_i: int, origin_x: float, max_range := 99.0, hits_air := true) -> ZombieUnit:
 	var attack := -dir
 	var best: ZombieUnit = null
 	var best_d := max_range
 	for z in zombies:
 		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.lane != lane_i:
+			continue
+		if not hits_air and z.flying > 0.0:
 			continue
 		var ahead: float = (z.global_position.x - origin_x) * attack
 		if ahead < -0.25:
@@ -444,7 +508,7 @@ func zombie_foe_near(z: ZombieUnit, radius: float) -> ZombieUnit:
 	for o in zombies:
 		if o == z or not is_instance_valid(o) or o.dead or o.dying > 0.0 or o.charmed:
 			continue
-		if o.lane != z.lane:
+		if o.lane != z.lane or o.flying > 0.0:
 			continue
 		var d: float = absf(o.global_position.x - z.global_position.x)
 		if d <= best_d:
@@ -454,50 +518,32 @@ func zombie_foe_near(z: ZombieUnit, radius: float) -> ZombieUnit:
 
 
 func plant_in_front(z: ZombieUnit) -> PlantUnit:
-	var best: PlantUnit = null
-	var best_d := 999.0
-	for key in plants.keys():
-		var p: PlantUnit = plants[key]
-		if p == null or not is_instance_valid(p) or p.dead or p.row != z.lane:
-			continue
-		var ahead := (p.global_position.x - z.global_position.x) * dir
-		if ahead < -0.05 or ahead > 0.8:
-			continue
-		# a pumpkin shell takes the bite before the plant inside it
-		var sh = shells.get(key)
-		if sh != null and is_instance_valid(sh) and not sh.dead:
-			p = sh
-		if ahead < best_d:
-			best_d = ahead
-			best = p
-	# pumpkins standing on their own cell
-	for key in shells.keys():
-		if plants.has(key):
-			continue
-		var sh2: PlantUnit = shells[key]
-		if sh2 == null or not is_instance_valid(sh2) or sh2.dead or sh2.row != z.lane:
-			continue
-		var ahead2 := (sh2.global_position.x - z.global_position.x) * dir
-		if ahead2 < -0.05 or ahead2 > 0.8:
-			continue
-		if ahead2 < best_d:
-			best_d = ahead2
-			best = sh2
-	# An unoccupied lily pad is still a plant and must be eaten before the
-	# zombie can cross that water cell.
-	for key in pads.keys():
-		if plants.has(key) or shells.has(key):
-			continue
-		var pad: PlantUnit = pads[key]
-		if pad == null or not is_instance_valid(pad) or pad.dead or pad.row != z.lane:
-			continue
-		var ahead3 := (pad.global_position.x - z.global_position.x) * dir
-		if ahead3 < -0.05 or ahead3 > 0.8:
-			continue
-		if ahead3 < best_d:
-			best_d = ahead3
-			best = pad
-	return best
+	# The bite interval is narrower than Data.TILE. Its midpoint always lies
+	# in the cell of the only plant center that can be in reach.
+	const NEAR := -0.05
+	const FAR := 0.8
+	var x := z.global_position.x
+	var cell := Vector2i(Data.col_at(yard, x + z.dir * (NEAR + FAR) * 0.5), z.lane)
+	var target: PlantUnit = shells.get(cell)
+	if not is_instance_valid(target) or target.dead:
+		target = plants.get(cell, pads.get(cell))
+	if not is_instance_valid(target) or target.dead or target.has_meta("ladder"):
+		return null
+	if target.kind in ["spikeweed", "spikerock"]:
+		return null
+	var ahead := (target.global_position.x - x) * z.dir
+	return target if ahead >= NEAR and ahead <= FAR else null
+
+
+func vault_blocked(target: PlantUnit) -> bool:
+	if target == null:
+		return false
+	if target.kind == "tallnut":
+		return true
+	if target.kind == "pumpkin":
+		var inner: PlantUnit = plants.get(Vector2i(target.col, target.row))
+		return inner != null and is_instance_valid(inner) and not inner.dead and inner.kind == "tallnut"
+	return false
 
 
 func zombie_near(pos: Vector3, radius: float) -> ZombieUnit:
@@ -506,7 +552,7 @@ func zombie_near(pos: Vector3, radius: float) -> ZombieUnit:
 	for z in zombies:
 		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed:
 			continue
-		if abs(z.global_position.z - pos.z) > 0.95:
+		if z.flying > 0.0 or abs(z.global_position.z - pos.z) > 0.95:
 			continue
 		var d: float = abs(z.global_position.x - pos.x)
 		if d <= best_d:
@@ -518,25 +564,19 @@ func zombie_near(pos: Vector3, radius: float) -> ZombieUnit:
 func zombies_in_radius(pos: Vector3, radius: float) -> Array:
 	var out: Array = []
 	for z in zombies:
-		if not is_instance_valid(z) or z.dead or z.dying > 0.0:
+		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed:
 			continue
 		if Vector2(z.global_position.x - pos.x, z.global_position.z - pos.z).length() <= radius:
 			out.append(z)
 	return out
 
 
-func fire_pea(pos: Vector3, lane: int, dmg: float, freeze: bool, delay: float, dist := 99.0) -> void:
+func fire_pea(pos: Vector3, lane: int, dmg: float, freeze: bool, delay: float, dist := 99.0, backward := false) -> void:
 	var p := PeaShot.new()
-	p.setup(Vector3(pos.x, 0.86, Data.row_z(yard, lane)), lane, dmg, freeze, -dir, dist)
+	p.setup(Vector3(pos.x, 0.86, Data.row_z(yard, lane)), lane, dmg, freeze, dir if backward else -dir, dist)
 	add_child(p)
-	if delay > 0.0:
-		p.scale = Vector3.ONE * 0.2
-		var tw := create_tween()
-		tw.tween_interval(delay)
-		tw.tween_callback(func() -> void:
-			if is_instance_valid(p):
-				p.scale = Vector3.ONE
-		)
+	p.delay = delay
+	p.visible = delay <= 0.0
 	peas.append(p)
 
 
@@ -564,59 +604,73 @@ func _update_lobs(delta: float) -> void:
 
 
 func _on_lob_landed(pos: Vector3, lane: int, dmg: float, kind: String, butter: bool) -> void:
-	_burst(pos, Color("#f6dd8a") if kind == "kernelpult" else Color("#7fc45a"), 12, 2.4, 0.08)
+	if kind == "cobcannon":
+		explode(pos, 2.65, dmg)
+		return
+	var tint := Color("#f6dd8a") if kind == "kernelpult" else Color("#7fc45a")
+	_burst(pos, Color("#7adaff") if kind == "wintermelon" else tint, 12, 2.4, 0.08)
 	App.sfx_at("hit", pos, -6.0, 0.8 if kind == "melonpult" else 1.2)
-	if kind == "melonpult":
-		var def := Data.plant("melonpult")
+	# All lobbed attacks resolve at the landing point, regardless of spawn order.
+	var direct: ZombieUnit
+	var best := 0.8
+	for z in zombies:
+		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.lane != lane:
+			continue
+		var d: float = absf(z.global_position.x - pos.x)
+		if d <= best:
+			best = d
+			direct = z
+	if direct != null:
+		direct.damage(dmg, false, true)
+		if butter:
+			direct.butter(4.5)
+			_burst(direct.global_position + Vector3(0, 1.1, 0), Color("#fff3b0"), 14, 2.2, 0.09)
+			App.sfx_at("freeze", direct.global_position + Vector3(0, 1.1, 0), -8.0, 0.7)
+	if kind in ["melonpult", "wintermelon"]:
+		var def := Data.plant(kind)
 		var radius := float(def.get("splash_radius", 1.5))
 		var splash := float(def.get("splash", 40))
-		var direct: ZombieUnit = null
-		var best := 0.8
-		for z in zombies:
-			if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.lane != lane:
-				continue
-			var d: float = absf(z.global_position.x - pos.x)
-			if d <= best:
-				best = d
-				direct = z
-		if direct != null:
-			# the melon comes down from above, so the door does not stop it
-			direct.damage(dmg, false, true)
+		if direct != null and kind == "wintermelon":
+			direct.frozen = maxf(direct.frozen, def["freeze"])
 		for z in zombies_in_radius(pos, radius):
 			if z == direct:
 				continue
 			z.damage(splash)
+			if kind == "wintermelon":
+				z.frozen = maxf(z.frozen, def["freeze"])
 		player.add_shake(0.12)
-		return
-	var hit: ZombieUnit = null
-	for z in zombies:
-		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.lane != lane:
-			continue
-		if absf(z.global_position.x - pos.x) <= 0.8:
-			hit = z
-			break
-	if hit != null:
-		# 抛射物走的是抛物线，会越过铁门直接砸到头
-		hit.damage(dmg, false, true)
-		if butter:
-			hit.butter(4.5)
-			_burst(hit.global_position + Vector3(0, 1.1, 0), Color("#fff3b0"), 14, 2.2, 0.09)
-			App.sfx_at("freeze", hit.global_position + Vector3(0, 1.1, 0), -8.0, 0.7)
 
 
 # --- mushroom tricks -------------------------------------------------------
 
-## Fume-shroom: a short cone that damages every zombie in reach at once.
+## Radial spore burst. The damage resolves once per pulse.
+func gloom_pulse(pos: Vector3, radius: float, damage: float) -> void:
+	for z in zombies_in_radius(pos, radius):
+		if z.flying <= 0.0:
+			z.damage(damage, false, true)
+	for i in range(8):
+		var a := TAU * i / 8
+		var mist := Art.puff(Color("#b489fb"))
+		add_child(mist)
+		mist.position = pos + Vector3.UP * 0.54
+		mist.scale = Vector3.ONE * 0.22
+		var t := mist.create_tween().set_parallel()
+		t.tween_property(mist, "position", pos + Vector3(cos(a) * radius, 0.82, sin(a) * radius), 0.41)
+		t.tween_property(mist, "scale", Vector3.ONE * 0.95, 0.24)
+		t.tween_property(mist.get_child(0), "transparency", 1.0, 0.42)
+		t.chain().tween_callback(mist.queue_free)
+
+
 func fume_cone(pos: Vector3, lane: int, radius: float, damage: float) -> void:
 	var attack := -dir
 	var hit := 0
 	for z in zombies:
-		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.lane != lane:
+		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.flying > 0.0 or z.lane != lane:
 			continue
 		var ahead: float = (z.global_position.x - pos.x) * attack
 		if ahead < 0.0 or ahead > radius:
 			continue
-		z.damage(damage)
+		z.damage(damage, false, true)
 		_burst(z.global_position + Vector3(0, 0.9, 0), Color("#b9a8d0"), 6, 1.4, 0.05)
 		hit += 1
 	# a puff drifting down the lane, so the hit reads on screen
@@ -638,16 +692,17 @@ func fume_cone(pos: Vector3, lane: int, radius: float, damage: float) -> void:
 func flame_cone(pos: Vector3, lane: int, radius: float, damage: float) -> int:
 	var attack := -dir
 	var hit := 0
-	for rr in range(maxi(0, lane - 1), mini(rows, lane + 2)):
-		for z in zombies:
-			if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.lane != rr:
-				continue
-			var ahead: float = (z.global_position.x - pos.x) * attack
-			if ahead < 0.0 or ahead > radius:
-				continue
-			z.damage(damage)
-			_burst(z.global_position + Vector3(0, 0.85, 0), Color("#ffab54"), 7, 1.8, 0.06)
-			hit += 1
+	for z in zombies:
+		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.flying > 0.0 or absi(z.lane - lane) > 1:
+			continue
+		var ahead: float = (z.global_position.x - pos.x) * attack
+		if ahead < 0.0 or ahead > radius:
+			continue
+		z.damage(damage)
+		_burst(z.global_position + Vector3(0, 0.85, 0), Color("#ffab54"), 7, 1.8, 0.06)
+		hit += 1
+	if hit == 0:
+		return 0
 	for rr in range(maxi(0, lane - 1), mini(rows, lane + 2)):
 		var puff := Art.puff(Color(1.0, 0.45, 0.18, 0.82))
 		puff.position = pos + Vector3(attack * (0.35 + radius * 0.22), 0.72, (rr - lane) * Data.TILE * 0.42)
@@ -657,10 +712,9 @@ func flame_cone(pos: Vector3, lane: int, radius: float, damage: float) -> int:
 		tw.tween_property(puff, "scale", Vector3.ONE * 0.68, 0.28)
 		tw.parallel().tween_property(puff, "scale", Vector3.ZERO, 0.34)
 		tw.tween_callback(puff.queue_free)
-	if hit > 0:
-		App.sfx_at("hit", pos, -10.0, 1.15)
-		if player != null:
-			player.add_shake(0.08)
+	App.sfx_at("hit", pos, -10.0, 1.15)
+	if player != null:
+		player.add_shake(0.08)
 	return hit
 
 
@@ -698,7 +752,7 @@ func laser_row(pos: Vector3, lane: int, damage: float) -> int:
 func blow_away() -> int:
 	var hit := 0
 	for z in zombies:
-		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.flying <= 0.0:
+		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.flying <= 0.0:
 			continue
 		z.start_dying(true)
 		_burst(z.global_position + Vector3(0, z.flying + 0.65, 0), Color("#b9ecb7"), 14, 3.4, 0.09)
@@ -725,18 +779,16 @@ func melee_fx(pos: Vector3, color: Color) -> void:
 
 func freeze_all(duration: float) -> void:
 	for z in zombies:
-		if is_instance_valid(z) and not z.dead and z.dying <= 0.0:
+		if is_instance_valid(z) and not z.dead and z.dying <= 0.0 and not z.charmed:
 			z.chill(duration)
 			_burst(z.global_position + Vector3(0, 0.9, 0), Color("#bfe9f5"), 8, 2.0, 0.07)
 	player.add_shake(0.2)
 	App.sfx_at("freeze", player.eye_position(), 0.0, 0.7)
 
 
-func charm_near(pos: Vector3, radius: float) -> void:
-	var z := zombie_near(pos, radius)
-	if z != null and not z.charmed:
-		z.charm(14.0)
-		_burst(z.global_position + Vector3(0, 1.0, 0), Color("#d98ad6"), 16, 2.6, 0.1)
+func charm_eater(z: ZombieUnit) -> void:
+	z.charm(14.0)
+	_burst(z.global_position + Vector3(0, 1.0, 0), Color("#d98ad6"), 16, 2.6, 0.1)
 
 
 func strip_metal_near(pos: Vector3, radius: float) -> int:
@@ -807,11 +859,14 @@ func explode(pos: Vector3, radius: float, damage: float) -> void:
 
 
 func burn_row(row: int) -> void:
+	for cell in craters:
+		if cell.y == row and _crater_nodes[cell].has_meta("ice"):
+			craters[cell] = 0.0
 	var z_fire: float = Data.row_z(yard, row)
 	var cx: float = (float(yard["x0"]) + float(yard["x1"])) * 0.5
 	var w: float = float(yard["x1"]) - float(yard["x0"])
 	for z in zombies:
-		if is_instance_valid(z) and not z.dead and z.lane == row:
+		if is_instance_valid(z) and not z.dead and not z.charmed and z.lane == row:
 			z.damage(3000.0)
 	App.sfx_at("explode", Vector3(cx, 0.4, z_fire), -2.0, 1.15)
 	player.add_shake(0.7)
@@ -840,7 +895,7 @@ func devour(z: ZombieUnit) -> void:
 func shove() -> bool:
 	if shove_cd > 0.0 or state != "playing":
 		return false
-	shove_cd = 2.6
+	shove_cd = SHOVE_COOLDOWN
 	player.play_trowel(true)
 	App.sfx("shove", -3.0, randf_range(0.95, 1.05))
 	player.add_shake(0.2)
@@ -849,7 +904,7 @@ func shove() -> bool:
 	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
 	var hit := 0
 	for z in zombies:
-		if not is_instance_valid(z) or z.dead:
+		if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed:
 			continue
 		var to: Vector3 = z.global_position + Vector3(0, 0.9, 0) - eye
 		var dist := to.length()
@@ -859,7 +914,6 @@ func shove() -> bool:
 		if flat_to.dot(flat) < 0.55:
 			continue
 		z.shove(0.62)
-		z.damage(35.0)
 		hit += 1
 		_burst(z.global_position + Vector3(0, 1.0, 0), Color("#cfe08a"), 8, 2.0, 0.07)
 	if hit > 0:
@@ -908,39 +962,19 @@ func _update_coins(delta: float) -> void:
 func _collect_coin(c: CoinOrb) -> void:
 	if c.collected:
 		return
-	# the store's coin purse upgrade pays out a little extra per pickup
-	stat_coins += int(round(float(c.value) * App.coin_multiplier()))
+	# Integer quarters avoid rounding every single coin back down to one.
+	purse_quarters += c.value * roundi(4.0 * (App.coin_multiplier() - 1.0))
+	stat_coins += c.value + (purse_quarters >> 2)
+	purse_quarters %= 4
+	coins_changed.emit(App.wallet() + stat_coins)
 	App.sfx_at("coin", c.global_position, -7.0, randf_range(0.92, 1.14))
 	_burst(c.global_position, Color("#ffdf7a"), 6, 1.4, 0.06)
 	c.pop()
 
 
-## E 键的第二优先目标：准星前方的金币（没有阳光才轮到它）。
-func _collect_coin_in_view() -> bool:
-	var eye := player.eye_position()
-	var best: CoinOrb = null
-	var best_d := 99.0
-	for c in coins:
-		if not is_instance_valid(c) or c.collected or c.expired:
-			continue
-		var d: float = c.global_position.distance_to(eye)
-		if d > 9.0:
-			continue
-		var to: Vector3 = (c.global_position - eye).normalized()
-		if to.dot(player.look_dir()) < 0.86:
-			continue
-		if d < best_d:
-			best_d = d
-			best = c
-	if best == null:
-		return false
-	_collect_coin(best)
-	return true
-
-
 func breach(z: ZombieUnit) -> void:
 	var m := _mower_for(z.lane)
-	if m != null and not m.spent:
+	if m != null:
 		if not m.active:
 			m.launch()
 			mowers_used += 1
@@ -952,7 +986,7 @@ func breach(z: ZombieUnit) -> void:
 		# a store-bought spare drops in on this lane and clears it
 		spares_left -= 1
 		var spare := LawnMower.new()
-		spare.setup(z.lane, Vector3(float(yard["mower_x"]), 0.02, Data.row_z(yard, z.lane)), -dir)
+		spare.setup(z.lane, Vector3(float(yard["mower_x"]), _mower_y(z.lane), Data.row_z(yard, z.lane)), -dir)
 		add_child(spare)
 		mowers.append(spare)
 		spare.launch()
@@ -962,6 +996,7 @@ func breach(z: ZombieUnit) -> void:
 		_burst(z.global_position + Vector3(0, 0.8, 0), Color("#f2d38a"), 18, 3.6, 0.11)
 		return
 	if state == "playing":
+		breach_lane = z.lane
 		state = "lost"
 		App.sfx("lose", -1.0)
 		state_changed.emit(state)
@@ -969,18 +1004,19 @@ func breach(z: ZombieUnit) -> void:
 
 func _mower_for(lane: int) -> LawnMower:
 	for m in mowers:
-		if is_instance_valid(m) and m.lane == lane:
+		if is_instance_valid(m) and m.lane == lane and not m.spent:
 			return m
 	return null
 
 
 # --- wave spawning ---------------------------------------------------------
 
-func spawn_zombie(kind: String, lane: int) -> void:
+func spawn_zombie(kind: String, lane: int, x_offset := 0.0) -> void:
 	var z := ZombieUnit.new()
 	var sub_lane: int = clampi(lane, 0, rows - 1)
 	var jitter := randf_range(-0.18, 0.18)
-	z.setup(kind, sub_lane, Vector3(float(yard["spawn_x"]), 0.02, Data.row_z(yard, sub_lane) + jitter), dir)
+	z.setup(kind, sub_lane, Vector3(float(yard["spawn_x"]) + x_offset, 0.02,
+		Data.row_z(yard, sub_lane) + jitter), dir)
 	App.mark_seen(kind)
 	add_child(z)
 	z.died.connect(func() -> void:
@@ -993,7 +1029,7 @@ func spawn_zombie(kind: String, lane: int) -> void:
 		for i in range(summon):
 			var off := (i - (summon - 1) * 0.5)
 			var l2: int = clampi(lane + int(signf(off)) * (1 if absf(off) > 0.6 else 0), 0, rows - 1)
-			spawn_zombie("backup", l2)
+			spawn_zombie("backup", l2, -dir * (0.75 + i * 0.42))
 		_summoning = false
 		App.sfx_at("groan2", z.global_position + Vector3(0, 1.3, 0), -3.0, 0.85)
 	App.sfx_at("groan1", z.global_position + Vector3(0, 1.2, 0), -6.0, randf_range(0.85, 1.1))
@@ -1036,16 +1072,18 @@ func _spawn_endless_wave() -> void:
 	wave_index = endless_wave
 	var w := endless_wave
 	var roster := Data.endless_roster(w)
-	# soft ramp: a solid static wall should hold past wave 20, a lazy one should not
+	# At higher waves the previous wave can still have many pending arrivals.
+	var overlaps := not spawn_queue.is_empty()
 	var budget := 2.5 + w * 1.15 + pow(w, 1.32) * 0.25
 	var at := time + 0.15
 	var placed := 0
 	while budget > 0.6 and placed < 44:
 		var entry: Dictionary = _pick_endless_kind(roster)
 		budget -= float(entry["cost"])
-		# keep one gargantuar per wave until the roster gets thick
-		if str(entry["kind"]) == "gargantuar" and placed > 0 and w < 18:
-			continue
+		# An early giant may appear in any slot. Remove it from the local
+		# roster after purchase instead of charging for discarded spawns.
+		if entry.kind == "gargantuar" and w < 18:
+			roster.erase(entry)
 		spawn_queue.append({
 			"t": at,
 			"kind": str(entry["kind"]),
@@ -1054,6 +1092,8 @@ func _spawn_endless_wave() -> void:
 		})
 		placed += 1
 		at += randf_range(0.4, 1.15)
+	if overlaps:
+		spawn_queue.sort_custom(func(a, b): return a.t < b.t)
 	wave_interval = maxf(8.5, 24.0 - w * 0.46)
 	next_wave_t = time + wave_interval
 	wave_label = "第 %d 波" % w
@@ -1076,10 +1116,29 @@ func _pick_endless_kind(roster: Array) -> Dictionary:
 
 # --- tick ------------------------------------------------------------------
 
+## Only a quiet field can be sped up. Keep the final warning at normal speed
+## and use ordinary simulation steps so timers and production stay in sync.
+func can_hurry() -> bool:
+	if state != "playing" or not zombies.is_empty() or player.climbing:
+		return false
+	if not spawn_queue.is_empty():
+		return float(spawn_queue[0].t) - time > 3.0
+	return endless and next_wave_t - time > 3.0
+
+
+func advance_frame(delta: float, hurry: bool) -> void:
+	update(delta)
+	if hurry:
+		for i in 2:
+			if not can_hurry():
+				break
+			update(delta)
+
+
 func update(delta: float) -> void:
-	shove_cd = max(0.0, shove_cd - delta)
 	if state != "playing":
 		return
+	shove_cd = maxf(0.0, shove_cd - delta)
 	time += delta
 
 	for k in cooldowns.keys():
@@ -1095,7 +1154,10 @@ func update(delta: float) -> void:
 	for key in plants.keys():
 		var p = plants[key]
 		if is_instance_valid(p) and not p.dead:
-			p.tick(delta, self)
+			var step := delta * (1.65 if float(p.get_meta("boost_until", 0.0)) > time else 1.0)
+			p.tick(step, self)
+			if not p.dead:
+				_specials.plant_tick(self, p, step)
 	for key in pads.keys():
 		var p = pads[key]
 		if is_instance_valid(p) and not p.dead:
@@ -1105,9 +1167,15 @@ func update(delta: float) -> void:
 		if is_instance_valid(p) and not p.dead:
 			p.tick(delta, self)
 
-	for z in zombies:
+	# New arrivals (thrown imps and reinforcements) move on the next step.
+	for i in range(zombies.size()):
+		var z: ZombieUnit = zombies[i]
 		if is_instance_valid(z) and not z.dead:
-			z.tick(delta, self)
+			_specials.zombie_tick(self, z, delta)
+			# Breach signals synchronously bank the result and freeze the HUD.
+			if state != "playing":
+				return
+	_specials.roll(self, delta)
 	_update_zombie_wading(delta)
 
 	_update_peas(delta)
@@ -1116,8 +1184,8 @@ func update(delta: float) -> void:
 	_update_mowers(delta)
 	_update_suns(delta)
 	_update_coins(delta)
-	_update_aim()
 	_cleanup()
+	_update_aim()
 	_check_end()
 
 
@@ -1152,41 +1220,70 @@ func _update_zombie_wading(delta: float) -> void:
 
 
 func _update_peas(delta: float) -> void:
+	# Outer-column muzzle offsets reach 0.54 m past the tile center.
+	var left := float(yard["x0"])
+	var right := float(yard["x1"])
 	for p in peas:
 		if not is_instance_valid(p) or p.dead:
 			continue
-		if not p.advance(delta):
+		var start: float = p.global_position.x
+		if not p.advance(delta) or p.delay > 0.0:
 			continue
-		if not Data.inside(yard, p.global_position.x, p.global_position.z, 0.4):
+		if start < left or start > right:
 			p.hit()
 			continue
+		var finish := clampf(p.global_position.x, left, right)
+		var travel: float = (finish - start) * p.dir
+		var first: ZombieUnit
+		var nearest := INF
+		# Sweep the entire segment so a hitch cannot skip the first zombie.
 		for z in zombies:
-			if not is_instance_valid(z) or z.dead or z.charmed or z.lane != p.lane:
+			if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed or z.flying > 0.0 or z.lane != p.lane:
 				continue
-			if abs(z.global_position.x - p.global_position.x) > 0.42:
+			var ahead: float = (z.global_position.x - start) * p.dir
+			if ahead < -0.42 or ahead > travel + 0.42 or ahead >= nearest or _specials.hidden_from_peas(self, z):
 				continue
-			z.damage(p.damage)
-			if p.freeze:
-				z.frozen = max(z.frozen, float(Data.plant("snowpea").get("freeze", 3.2)))
-				App.sfx_at("freeze", z.global_position + Vector3(0, 1.0, 0), -10.0, randf_range(1.0, 1.2))
-			else:
-				App.sfx_at("hit", z.global_position + Vector3(0, 1.0, 0), -12.0, randf_range(0.9, 1.15))
-			p.hit()
-			_burst(p.global_position, Color("#a8e070") if not p.freeze else Color("#bfe9f5"), 5, 1.6, 0.05)
-			break
+			first = z
+			nearest = ahead
+		if first != null:
+			finish = start + maxf(0.0, nearest - 0.42) * p.dir
+		# Apply only the torches crossed before impact, in travel order.
+		var from_col := Data.col_at(yard, start)
+		var to_col := Data.col_at(yard, finish)
+		var step := 1 if to_col >= from_col else -1
+		for col in range(from_col, to_col + step, step):
+			var tree: PlantUnit = plants.get(Vector2i(col, p.lane))
+			if tree != null and not tree.dead and tree.kind == "torchwood":
+				p.ignite(col)
+		if first == null:
+			if p.reached_limit or p.global_position.x != finish:
+				p.hit()
+			continue
+		p.global_position.x = finish
+		first.damage(p.damage)
+		if p.freeze:
+			first.frozen = maxf(first.frozen, float(Data.plant("snowpea").get("freeze", 3.2)))
+			App.sfx_at("freeze", first.global_position + Vector3(0, 1.0, 0), -10.0, randf_range(1.0, 1.2))
+		else:
+			App.sfx_at("hit", first.global_position + Vector3(0, 1.0, 0), -12.0, randf_range(0.9, 1.15))
+		p.hit()
+		_burst(p.global_position, Color("#a8e070") if not p.freeze else Color("#bfe9f5"), 5, 1.6, 0.05)
 
 
 func _update_mowers(delta: float) -> void:
 	for m in mowers:
 		if not is_instance_valid(m) or not m.active or m.spent:
 			continue
+		var start: float = m.global_position.x
 		m.advance(delta)
+		var left := minf(start, m.global_position.x) - 0.95
+		var right := maxf(start, m.global_position.x) + 0.95
 		for z in zombies:
-			if not is_instance_valid(z) or z.dead or z.dying > 0.0:
+			if not is_instance_valid(z) or z.dead or z.dying > 0.0 or z.charmed:
 				continue
 			if z.lane != m.lane:
 				continue
-			if abs(z.global_position.x - m.global_position.x) < 0.95:
+			if z.global_position.x > left and z.global_position.x < right:
 				z.start_dying(true)
 				_burst(z.global_position + Vector3(0, 0.8, 0), Color("#c9d6a0"), 16, 3.4, 0.1)
 		if m.global_position.x > float(yard["x1"]) + 3.0 or m.global_position.x < float(yard["x0"]) - 3.0:
@@ -1220,7 +1317,7 @@ func _update_aim() -> void:
 	_aim = aim_cell()
 	_aim_ok = false
 	if is_instance_valid(_grid):
-		_grid.visible = selected != ""
+		_grid.visible = selected != "" or Input.is_action_pressed("grid")
 	if selected != "" and _aim.x >= 0:
 		_aim_ok = can_plant(_aim, selected)
 		var pos := cell_center(_aim)
@@ -1276,27 +1373,23 @@ func _cleanup() -> void:
 
 
 func _check_end() -> void:
-	if state != "playing":
+	if state != "playing" or endless or not spawn_queue.is_empty() or time <= 5.0:
 		return
-	if endless:
-		return
-	var live := zombies.filter(func(z): return is_instance_valid(z) and not z.dead and not z.charmed)
-	if spawn_queue.size() == 0 and live.size() == 0 and time > 5.0:
-		state = "won"
-		App.sfx("win", -1.0)
-		state_changed.emit(state)
+	for z in zombies:
+		if is_instance_valid(z) and not z.dead and not z.charmed:
+			return
+	state = "won"
+	state_changed.emit(state)
 
 
 # --- fx --------------------------------------------------------------------
 
-func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
-	var p := GPUParticles3D.new()
-	p.amount = amount
-	p.lifetime = 0.75
-	p.one_shot = true
-	p.explosiveness = 1.0
-	p.emitting = false
-	p.position = pos
+func _burst_material(color: Color, speed: float, size: float) -> ParticleProcessMaterial:
+	# All bursts use a fixed palette and presets. Share the immutable GPU
+	# resources while keeping position, particle count and lifetime per hit.
+	var key := Vector3i(color.to_rgba32(), roundi(speed * 100), roundi(size * 1000))
+	if _burst_materials.has(key):
+		return _burst_materials[key]
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3(0, 1, 0)
 	pm.spread = 75.0
@@ -1308,24 +1401,32 @@ func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float) 
 	pm.color = color
 	pm.damping_min = 1.0
 	pm.damping_max = 3.0
-	p.process_material = pm
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 1.0
-	mesh.radial_segments = 5
-	mesh.rings = 3
-	p.draw_pass_1 = mesh
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color.WHITE
-	mat.vertex_color_use_as_albedo = true
-	p.material_override = mat
+	_burst_materials[key] = pm
+	return pm
+
+
+func _burst(pos: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
+	if _burst_mesh == null:
+		_burst_mesh = SphereMesh.new()
+		_burst_mesh.radial_segments = 5
+		_burst_mesh.rings = 3
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		_burst_mesh.material = mat
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = 0.75
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.emitting = false
+	p.position = pos
+	p.process_material = _burst_material(color, speed, size)
+	p.draw_pass_1 = _burst_mesh
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.emitting = true
-	get_tree().create_timer(1.4).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.queue_free()
-	)
+	p.finished.connect(p.queue_free, CONNECT_ONE_SHOT)
 
 
 # --- hud -------------------------------------------------------------------
@@ -1346,13 +1447,16 @@ func seed_slots() -> Array:
 	for kind in seeds:
 		var def := Data.plant(kind)
 		var cd := float(cooldowns.get(kind, 0.0))
+		var cost := int(def["cost"])
+		if kind == "imitater" and _previous_seed != "":
+			cost = int(Data.plant(_previous_seed)["cost"])
 		out.append({
 			"kind": kind,
 			"name": str(def["name"]),
-			"cost": int(def["cost"]),
+			"cost": cost,
 			"ready": cd <= 0.01,
 			"cooldown01": clamp(cd / max(0.01, float(def["recharge"])), 0.0, 1.0),
-			"affordable": sun >= int(def["cost"]),
+			"affordable": sun >= cost and (kind != "imitater" or _previous_seed != ""),
 			"selected": selected == kind,
 			"hint": str(def["hint"]),
 			"tags": str(def.get("tags", "")),
@@ -1360,28 +1464,37 @@ func seed_slots() -> Array:
 	return out
 
 
-func hint_text() -> String:
+func hint_text(allow_pickup := true) -> String:
 	if state == "won":
 		return "草坪安全了"
 	if state == "lost":
 		return "僵尸进屋了……"
+	if not _denied_seed.is_empty() and time < _denied_until:
+		var denied := _seed_issue(_denied_seed)
+		if not denied.is_empty():
+			return denied
 	if selected != "":
-		if _aim.x < 0:
-			return "看向草坪选一格"
-		if not _aim_ok:
-			if craters.has(_aim):
-				return "这里刚被炸出坑，暂时种不了"
-			if is_water_cell(_aim) and not pads.has(_aim) and not bool(Data.plant(selected).get("water", false)):
-				return "水面上需要先种睡莲"
-			if selected == "pumpkin" and shells.has(_aim):
-				return "这一格已经有南瓜头了"
-			if plants.has(_aim):
-				return "这一格已经有植物了"
-			if sun < int(Data.plant(selected)["cost"]):
-				return "阳光不够"
-			return "这一格不能种"
-		return "左键种下 · Q 铲除"
-	return "1-9 选植物 · 走近阳光自动收取 · F 推开僵尸"
+		var issue := _plant_issue(_aim, selected)
+		if not issue.is_empty():
+			return issue
+		var kind := _previous_seed if selected == "imitater" else selected
+		return "左键或 R 种下%s · 再按 %d 取消" % [Data.plant(kind).name, seeds.find(selected) + 1]
+	if allow_pickup and not player.climbing:
+		var target := _pickup_target()
+		if target is SunOrb:
+			return "E 收取 %d 阳光 · 走近也能自动收取" % target.value
+		if target is CoinOrb:
+			return "E 拾取金币 · 走近也能自动收取"
+	var plant: PlantUnit = plants.get(_aim, shells.get(_aim, pads.get(_aim)))
+	if is_instance_valid(plant) and not plant.dead:
+		return "%s  %d / %d · Q 铲除" % [plant.def.name, ceili(plant.hp), plant.max_hp]
+	if level.id == "front-1" and App.stars_for("front-1") == 0 and allow_pickup:
+		if stat_plants == 0 and time >= 0.1 and time < 16.0 and seeds.has("sunflower") and _seed_issue("sunflower").is_empty():
+			return "按 %d 选向日葵，瞄准近处草坪，左键种下" % (seeds.find("sunflower") + 1)
+		if stat_plants == 1 and time < 27.0 and seeds.has("peashooter") and _seed_issue("peashooter").is_empty():
+			return "留意小地图的来敌方向，按 %d 在对应路线上种豌豆射手" % (seeds.find("peashooter") + 1)
+	var slots := "1-%d" % seeds.size() if seeds.size() > 1 else "1"
+	return "%s 选植物 · 按住 Tab 查看网格 · F 推开僵尸" % slots
 
 
 func snapshot() -> Dictionary:

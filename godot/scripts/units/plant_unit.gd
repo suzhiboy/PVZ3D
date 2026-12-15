@@ -25,9 +25,22 @@ var _squash_state := 0
 var _squash_t := 0.0
 var _squash_target := Vector3.ZERO
 var _burn := 0.0
-var _last_chomp := 0.0
-var _match = null
+var _arm_time := 0.0
+var _left_hook := false
+var _head_origin := Vector3.ZERO
+var _head_scale := Vector3.ONE
+var _split_back := false
+var _flash_lock := 0.0
 const PLANT_SCALE := 1.18
+
+
+## +X is the model's front. Utility plants greet the player at the house.
+static func visual_yaw(p_kind: String, p_facing: float) -> float:
+	var combat := p_kind in ["peashooter", "snowpea", "repeater", "threepeater", "puffshroom",
+		"gatlingpea", "splitpea", "scaredyshroom", "seashroom", "kernelpult", "melonpult",
+		"wintermelon", "cabbagepult", "chomper", "bonkchoy", "snapdragon", "laserbean",
+		"fumeshroom", "squash", "cactus", "cobcannon"]
+	return 0.0 if combat == (p_facing > 0.0) else PI
 
 
 func setup(p_kind: String, p_col: int, p_row: int, pos: Vector3, p_facing: float, water := false) -> void:
@@ -40,24 +53,26 @@ func setup(p_kind: String, p_col: int, p_row: int, pos: Vector3, p_facing: float
 	on_water = water
 	facing = p_facing
 	position = pos
-	rotation.y = 0.0 if p_facing > 0.0 else PI
+	rotation.y = visual_yaw(p_kind, facing)
 	_phase = randf() * TAU
 	rig = Art.plant_model(kind)
 	add_child(rig.root)
+	_head_origin = rig.head.position
+	_head_scale = rig.head.scale
 	rig.root.scale = Vector3(0.05, 0.05, 0.05)
 	var big := Vector3.ONE * PLANT_SCALE
 	var tw := create_tween()
 	tw.tween_property(rig.root, "scale", big, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	if kind == "sunflower":
+	if kind in ["sunflower", "twinsunflower"]:
 		timer = 6.0
 	elif kind == "sunshroom":
 		timer = 7.0
-	elif kind in ["peashooter", "snowpea", "repeater", "threepeater", "puffshroom"]:
+	elif kind in ["peashooter", "snowpea", "repeater", "threepeater", "puffshroom", "seashroom", "scaredyshroom", "gatlingpea", "splitpea"]:
 		timer = 0.5
-	elif kind in ["kernelpult", "melonpult"]:
+	elif kind in ["kernelpult", "melonpult", "wintermelon", "cabbagepult"]:
 		timer = 2.2
-	elif kind == "fumeshroom":
+	elif kind in ["fumeshroom", "gloomshroom"]:
 		timer = 0.8
 	elif kind == "magnetshroom":
 		timer = 2.5
@@ -84,25 +99,53 @@ func _process(delta: float) -> void:
 	if rig.head:
 		rig.head.rotation.z = sin(_phase * 2.2 + 0.6) * 0.06
 
+	_flash_lock = maxf(_flash_lock - delta, 0.0)
 	if _flash > 0.0:
 		_flash -= delta
 		if _flash <= 0.0:
 			_clear_flash()
 
 	match kind:
-		"sunflower":
+		"sunflower", "twinsunflower":
 			if rig.head:
 				rig.head.rotation.y = sin(_phase * 0.8) * 0.35
+				rig.head.rotation.x = sin(_phase * 2.2) * 0.069
+				rig.head.position.y = _head_origin.y + sin(_phase * 2.68) * 0.028
+		"threepeater":
+			for i in range(rig.extra.size()):
+				rig.extra[i].rotation.z = 0.086 * sin(_phase * 2.1 + i * 1.7)
+		"blover":
+			var fan := rig.head.get_node_or_null("Blades") as Node3D
+			if fan != null:
+				fan.rotation.x += delta * (4.5 + 18.0 * age)
+		"lilypad", "seashroom", "tanglekelp", "cattail":
+			rig.head.rotation.z = sin(_phase * 1.3) * 0.023
+			rig.sway.position.y = 0.02 * sin(_phase * 1.87)
+			if kind == "cattail":
+				rig.head.rotation.x = 0.08 * sin(_phase * 2.7)
+				rig.head.rotation.y = 0.21 * sin(_phase * 1.3)
+		"torchwood":
+			rig.head.get_node("Flame").scale.y = 1.0 + 0.035 * sin(_phase * 11.0)
+		"starfruit", "marigold", "coffeebean":
+			rig.head.rotation.x = sin(_phase * 1.75) * 0.125
+			rig.head.position.y = _head_origin.y + sin(_phase * 2.9) * 0.035
+		"flowerpot", "spikeweed", "spikerock":
+			rig.sway.rotation.z = 0.0
+			rig.head.rotation.z = 0.0
+		"wallnut", "tallnut", "pumpkin":
+			rig.sway.rotation.z = 0.0
+			rig.head.rotation.z = 0.011 * sin(_phase * 1.91)
 		"chomper":
 			if rig.extra.size() >= 2:
 				var jaw: Node3D = rig.extra[0]
 				var upper: Node3D = rig.extra[1]
+				var angle := 0.387 + sin(_phase * 3.0) * 0.078
 				if chewing > 0.0:
-					jaw.rotation.z = -0.5 + sin(_phase * 16.0) * 0.12
-					upper.rotation.z = 0.5 - sin(_phase * 16.0) * 0.1
-				else:
-					jaw.rotation.z = lerp(jaw.rotation.z, sin(_phase * 3.0) * 0.14, delta * 6.0)
-					upper.rotation.z = lerp(upper.rotation.z, -sin(_phase * 3.0) * 0.12, delta * 6.0)
+					angle = 0.053 + sin(_phase * 13.0) * 0.048
+				var blend := 1.0 - exp(-delta * (24.0 if chewing > 0.0 else 5.0))
+				jaw.rotation.z = lerpf(jaw.rotation.z, -angle, blend)
+				upper.rotation.z = lerpf(upper.rotation.z, angle, blend)
+				rig.head.position.x = _head_origin.x + 0.24 * smoothstep(15.68, 15.97, chewing)
 		"potatomine":
 			if rig.extra.size() > 0:
 				var led: MeshInstance3D = rig.extra[0]
@@ -128,25 +171,34 @@ func _process(delta: float) -> void:
 			var ik: float = clamp(age / 1.3, 0.0, 1.0)
 			if rig.head:
 				rig.head.scale = Vector3.ONE * (1.0 + ik * 0.18)
-		"kernelpult", "melonpult":
+		"kernelpult", "melonpult", "wintermelon", "cabbagepult":
 			if rig.extra.size() > 0:
 				var pa: Node3D = rig.extra[0]
-				pa.rotation.z = sin(_phase * 1.6) * 0.04
+				if _arm_time > 0.0:
+					_arm_time = maxf(0.0, _arm_time - delta)
+					var t := 1.0 - _arm_time / 0.49
+					pa.rotation.z = -0.86 * smoothstep(0, 0.175, t) * (1.0 - smoothstep(0.175, 1.0, t))
+					var payload := pa.get_node_or_null("Payload") as Node3D
+					if payload != null:
+						payload.scale = Vector3.ONE * maxf(0.001, smoothstep(0.54, 1.0, t))
+				else:
+					pa.rotation.z = sin(_phase * 1.6) * 0.04
 
 
 func tick(delta: float, m) -> void:
 	if dead:
 		return
-	_match = m
 	age += delta
 	if chewing > 0.0:
 		chewing -= delta
 
 	match kind:
-		"sunflower":
+		"sunflower", "twinsunflower":
 			timer -= delta
 			if timer <= 0.0:
 				timer = 9.2
+				if kind == "twinsunflower":
+					m.spawn_sun(global_position + Vector3(0.04, 0.88, 0.44), true)
 				m.spawn_sun(global_position + Vector3(randf_range(-0.2, 0.2), 0.5, randf_range(-0.2, 0.2)), true)
 		"sunshroom":
 			timer -= delta
@@ -155,7 +207,7 @@ func tick(delta: float, m) -> void:
 				timer = 11.0 if grown else 8.0
 				m.spawn_sun(global_position + Vector3(randf_range(-0.16, 0.16), 0.46, randf_range(-0.16, 0.16)),
 					true, 25 if grown else 15)
-		"kernelpult", "melonpult":
+		"kernelpult", "melonpult", "wintermelon", "cabbagepult":
 			var tz = m.frontmost_zombie(row, global_position.x, 12.0)
 			if tz == null:
 				timer = min(timer, 0.3)
@@ -164,22 +216,23 @@ func tick(delta: float, m) -> void:
 			if timer <= 0.0:
 				timer = float(def.get("cadence", 3.0))
 				var butter := kind == "kernelpult" and randf() < float(def.get("butter", 0.0))
-				m.lob_at(global_position + Vector3(0.16 * facing, 0.6, 0), row, tz.global_position.x,
+				m.lob_at(global_position + Vector3(0.16 * facing, 1.16, 0), row, tz.global_position.x,
 					float(def["lob"]), kind, butter)
 				_swing_arm()
-				App.sfx_at("shoot", global_position, -9.0, 0.78 if kind == "melonpult" else 1.15)
+				App.sfx_at("shoot", global_position, -9.0, 0.78 if kind in ["melonpult", "wintermelon"] else 1.15)
 		"fumeshroom":
 			var fr: float = float(def.get("range", 3.8))
 			if m.lane_has_zombie(row, global_position.x, fr):
 				timer -= delta
 				if timer <= 0.0:
 					timer = float(def.get("cadence", 1.6))
+					_recoil()
 					m.fume_cone(global_position, row, fr, float(def.get("fume", 20)))
 					App.sfx_at("shoot", global_position, -12.0, 0.62)
 			else:
 				timer = min(timer, 0.2)
 		"bonkchoy":
-			var melee_target: ZombieUnit = m.frontmost_zombie(row, global_position.x, float(def.get("range", 1.9)))
+			var melee_target: ZombieUnit = m.frontmost_zombie(row, global_position.x, float(def.get("range", 1.9)), false)
 			if melee_target == null:
 				timer = min(timer, 0.18)
 				return
@@ -212,8 +265,6 @@ func tick(delta: float, m) -> void:
 			if age > 0.75:
 				m.blow_away()
 				die()
-		"hypnoshroom":
-			pass
 		"iceshroom":
 			if age > 1.3:
 				m.freeze_all(float(def.get("freeze_all", 5.0)))
@@ -229,7 +280,40 @@ func tick(delta: float, m) -> void:
 					timer = 8.0
 				else:
 					timer = 1.2
-		"peashooter", "snowpea", "repeater", "threepeater", "puffshroom":
+		"gloomshroom":
+			timer -= delta
+			if timer <= 0.0:
+				var radius := float(def["range"])
+				if m.zombies_in_radius(global_position, radius).is_empty():
+					timer = 0.16
+					return
+				timer = float(def["cadence"])
+				m.gloom_pulse(global_position, radius, float(def["fume"]))
+				_recoil()
+				App.sfx_at("shoot", global_position, -10.0, 0.62)
+		"splitpea":
+			timer -= delta
+			if timer <= 0.0:
+				var front: bool = m.lane_has_zombie(row, global_position.x)
+				var back: bool = m.lane_has_zombie(row, global_position.x, 99.0, true)
+				if not front and not back:
+					timer = 0.18
+					return
+				timer = float(def["cadence"])
+				_split_back = back and not front
+				if front:
+					m.fire_pea(global_position + Vector3(0.54 * facing, 0.86, 0), row, float(def["shot"]), false, 0.0)
+				if back:
+					for i in range(2):
+						m.fire_pea(global_position - Vector3(0.54 * facing, 0, 0), row, float(def["shot"]), false, 0.1 * i, 99.0, true)
+				_recoil()
+				App.sfx_at("shoot", global_position, -10.0, randf_range(0.94, 1.08))
+		"peashooter", "snowpea", "repeater", "threepeater", "gatlingpea", "puffshroom", "seashroom", "scaredyshroom":
+			if kind == "scaredyshroom":
+				var hiding: bool = not m.zombies_in_radius(global_position, 2.3).is_empty()
+				rig.head.scale.y = move_toward(rig.head.scale.y, 0.29 if hiding else 1.0, delta * 5.5)
+				if hiding:
+					return
 			var rows: Array = [row]
 			if kind == "threepeater":
 				rows = [row - 1, row, row + 1]
@@ -295,36 +379,48 @@ func tick(delta: float, m) -> void:
 				if rig.head:
 					var flat: float = 1.0 + k * 0.25
 					rig.root.position.y = sin(k * PI) * 1.1
-					rig.root.position.x = (_squash_target.x - global_position.x) * 0.55
-					rig.root.scale = Vector3(flat, 1.0 - k * 0.2, flat)
+					rig.root.position.x = (_squash_target.x - global_position.x) * facing * smoothstep(0.0, 0.78, k)
+					rig.root.scale = Vector3(flat, 1.0 - k * 0.2, flat) * PLANT_SCALE
 				if k >= 1.0:
 					m.explode(_squash_target, 1.5, 2000.0)
 					die()
 
 
 func _swing_arm() -> void:
-	if rig == null or rig.extra.size() == 0:
-		return
-	var arm: Node3D = rig.extra[0]
-	var tw := create_tween()
-	tw.tween_property(arm, "rotation:z", -0.55, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(arm, "rotation:z", 0.0, 0.34).set_trans(Tween.TRANS_SINE)
+	_arm_time = 0.49
 
 
 func _recoil() -> void:
 	if rig.head == null:
 		return
+	if kind == "bonkchoy":
+		var fist := rig.head.get_node_or_null("Left" if _left_hook else "Right") as Node3D
+		_left_hook = not _left_hook
+		if fist != null:
+			var punch := create_tween()
+			punch.tween_property(fist, "position:x", 0.31, 0.061).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			punch.tween_property(fist, "position:x", 0.0, 0.21).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var tw := create_tween()
-	tw.tween_property(rig.head, "position:x", -0.07, 0.05)
-	tw.tween_property(rig.head, "position:x", 0.0, 0.14)
+	var beats := int(def.get("shots", 1))
+	for i in range(beats):
+		var shift := 0.054 if _split_back else -0.063
+		tw.tween_property(rig.head, "position:x", _head_origin.x + shift, 0.039)
+		tw.tween_property(rig.head, "position:x", _head_origin.x, 0.16 if i == beats-1 else 0.051).set_trans(Tween.TRANS_SINE)
+	if kind in ["gloomshroom", "fumeshroom"]:
+		var burst := create_tween()
+		burst.tween_property(rig.head,"scale",_head_scale * Vector3(1.16,0.94,1.16),0.071)
+		burst.tween_property(rig.head,"scale",_head_scale,0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func take_damage(amount: float) -> void:
 	if dead:
 		return
 	hp -= amount
-	_flash = 0.1
-	_apply_flash()
+	# Bites arrive every simulation tick. Brief flashes preserve the shell colour.
+	if _flash_lock <= 0.0:
+		_flash_lock = 0.5
+		_flash = 0.084
+		_apply_flash()
 	_update_damage_look()
 	if hp <= 0.0:
 		die()
@@ -341,10 +437,13 @@ func _update_damage_look() -> void:
 			_damage_stage = stage
 			var cracks: Node3D = rig.extra[0]
 			cracks.visible = stage > 0
+			var second := cracks.get_node_or_null("Fracture") as Node3D
+			if second != null:
+				second.visible = stage >= 2
 
 
 func _apply_flash() -> void:
-	var m := Art.unshaded(Color(1.0, 0.35, 0.25, 0.5))
+	var m := Art.unshaded(Color(1.0, 0.35, 0.25), 0.42)
 	for p in rig.parts:
 		if is_instance_valid(p):
 			p.material_overlay = m
@@ -356,14 +455,10 @@ func _clear_flash() -> void:
 			p.material_overlay = null
 
 
-## `reason` matters for hypno-shroom: it only flips a zombie when something
-## actually ate it. Digging it up (reason "dug") must not charm anything.
-func die(reason := "killed") -> void:
+func die(_reason := "killed") -> void:
 	if dead:
 		return
 	dead = true
-	if kind == "hypnoshroom" and _match != null and reason != "dug":
-		_match.charm_near(global_position, 1.6)
 	_clear_flash()
 	var tw := create_tween()
 	tw.tween_property(rig.root, "scale", Vector3(PLANT_SCALE * 1.15, 0.1, PLANT_SCALE * 1.15), 0.16).set_ease(Tween.EASE_IN)

@@ -17,15 +17,18 @@ func setup(lane_i: int, pos: Vector3, direction: float) -> void:
 	lane = lane_i
 	dir = direction
 	position = pos
-	_body = Art.mower_model()
+	_body = Art.mower_model(pos.y < 0.0)
 	add_child(_body)
-	rotation.y = 0.0 if dir < 0.0 else PI
+	rotation.y = 0.0 if dir > 0.0 else PI
+	_wheels.assign([_body.get_node("Front"), _body.get_node("Rear")])
 	scale = Vector3.ONE * 1.15
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if active:
+		for axle in _wheels:
+			axle.rotation.z -= delta * 12.5 / (0.145 * scale.x)
 		_body.position.y = abs(sin(_t * 30.0)) * 0.025
 		rotation.z = sin(_t * 22.0) * 0.012
 	else:
