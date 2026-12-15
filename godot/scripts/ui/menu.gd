@@ -14,21 +14,19 @@ signal store_pressed
 var root: Control
 var cards: Array = []
 var _settings: Control
-var _sens: HSlider
-var _vol: HSlider
-var _invert: CheckBox
-var _shake: CheckBox
+var _preferences := preload("res://scripts/ui/preferences.gd").new()
+var _back: Button
 var _continue: Button
 var _hero: PlantIcon
 var _endless: EndlessCard
 var _purse: CoinPurse
 var _note: Label
-var _music: HSlider
 var _page := 0
 var _page_prev: Button
 var _page_next: Button
 var _page_label: Label
 const CARDS_PER_PAGE := 4
+const UI := preload("res://scripts/ui/garden_ui.gd")
 
 
 ## 标题界面的钱袋读数：跨对局累计的金币余额，用来在戴夫的商店里买永久升级。
@@ -442,23 +440,14 @@ func _build_settings() -> void:
 
 	var panel := Panel.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.position = Vector2(-260, -240)
-	panel.size = Vector2(520, 480)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.12, 0.09, 0.98)
-	sb.set_corner_radius_all(20)
-	sb.set_border_width_all(2)
-	sb.border_color = Color(0.7, 0.85, 0.55, 0.3)
-	sb.content_margin_left = 26
-	sb.content_margin_right = 26
-	sb.content_margin_top = 22
-	sb.content_margin_bottom = 22
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.position = Vector2(-280, -216)
+	panel.size = Vector2(560, 432)
+	panel.add_theme_stylebox_override("panel", UI.sheet())
 	_settings.add_child(panel)
 
 	var v := VBoxContainer.new()
 	v.position = Vector2(26, 22)
-	v.size = Vector2(468, 436)
+	v.size = Vector2(508, 388)
 	v.add_theme_constant_override("separation", 14)
 	panel.add_child(v)
 
@@ -466,93 +455,18 @@ func _build_settings() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 
-	var srow := HBoxContainer.new()
-	srow.add_theme_constant_override("separation", 12)
-	var sl := Label.new()
-	sl.text = "鼠标灵敏度"
-	sl.custom_minimum_size = Vector2(130, 0)
-	srow.add_child(sl)
-	_sens = HSlider.new()
-	_sens.min_value = 0.0006
-	_sens.max_value = 0.006
-	_sens.step = 0.0001
-	_sens.value = App.settings["sensitivity"]
-	_sens.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sens.value_changed.connect(func(x: float) -> void:
-		App.settings["sensitivity"] = x
-		settings_changed.emit()
-	)
-	srow.add_child(_sens)
-	v.add_child(srow)
-
-	var vrow := HBoxContainer.new()
-	vrow.add_theme_constant_override("separation", 12)
-	var vl := Label.new()
-	vl.text = "音量"
-	vl.custom_minimum_size = Vector2(130, 0)
-	vrow.add_child(vl)
-	_vol = HSlider.new()
-	_vol.min_value = 0.0
-	_vol.max_value = 1.0
-	_vol.step = 0.02
-	_vol.value = App.settings["volume"]
-	_vol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_vol.value_changed.connect(func(x: float) -> void:
-		App.settings["volume"] = x
-		settings_changed.emit()
-	)
-	vrow.add_child(_vol)
-	v.add_child(vrow)
-
-	var mrow := HBoxContainer.new()
-	mrow.add_theme_constant_override("separation", 12)
-	var ml := Label.new()
-	ml.text = "音乐音量"
-	ml.custom_minimum_size = Vector2(130, 0)
-	mrow.add_child(ml)
-	_music = HSlider.new()
-	_music.min_value = 0.0
-	_music.max_value = 1.0
-	_music.step = 0.02
-	_music.value = App.settings.get("music", 0.7)
-	_music.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_music.value_changed.connect(func(x: float) -> void:
-		App.settings["music"] = x
-		App.refresh_music_volume()
-		settings_changed.emit()
-	)
-	mrow.add_child(_music)
-	v.add_child(mrow)
-
-	_shake = CheckBox.new()
-	_shake.text = "屏幕震动"
-	_shake.button_pressed = App.settings["shake"]
-	_shake.toggled.connect(func(on: bool) -> void:
-		App.settings["shake"] = on
-		settings_changed.emit()
-	)
-	v.add_child(_shake)
-
-	_invert = CheckBox.new()
-	_invert.text = "反转垂直视角"
-	_invert.button_pressed = App.settings["invert_y"]
-	_invert.toggled.connect(func(on: bool) -> void:
-		App.settings["invert_y"] = on
-		settings_changed.emit()
-	)
-	v.add_child(_invert)
-
-	var close := Button.new()
-	close.text = "返回"
-	close.custom_minimum_size = Vector2(0, 46)
-	close.pressed.connect(func() -> void: _settings.visible = false)
-	v.add_child(close)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(_preferences)
+	_preferences.changed.connect(func() -> void: settings_changed.emit())
+	_back = Button.new()
+	_back.text = "返回"
+	_back.custom_minimum_size = Vector2(0, 46)
+	UI.button(_back, true)
+	_back.pressed.connect(_settings.hide)
+	v.add_child(_back)
 
 
 func _open_settings() -> void:
+	_preferences.sync()
 	_settings.visible = true
-	_sens.value = App.settings["sensitivity"]
-	_vol.value = App.settings["volume"]
-	_music.value = float(App.settings.get("music", 0.7))
-	_shake.button_pressed = App.settings["shake"]
-	_invert.button_pressed = App.settings["invert_y"]
+	_back.grab_focus()

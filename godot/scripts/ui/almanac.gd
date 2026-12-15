@@ -1,15 +1,13 @@
 class_name AlmanacScreen
 extends CanvasLayer
 
-## 图鉴：把院子里的 23 种植物和 12 种僵尸摊开给玩家看。
-## 左边是索引，右边是实时 3D 模型 + 数值；没遇见过的条目只留一个剪影，
-## 所以图鉴进度本身就是一条轻量的收集线（存档键 save["seen"]）。
+## The catalog fits the full collection on two tabs. Only the selected model
+## is live. Stats and tactics unlock after the first encounter.
 
 signal closed
 
-const CARD_W := 132
-const CARD_H := 116
-const COLS := 3
+const UI := preload("res://scripts/ui/garden_ui.gd")
+const COLS := 4
 
 var root: Control
 var _panel: Panel
@@ -23,6 +21,7 @@ var _hint: Label
 var _count: Label
 var _tab_plants: Button
 var _tab_zombies: Button
+var _last_kind := {}
 var tab := "plants"
 var selected := "sunflower"
 
@@ -43,116 +42,84 @@ func _ready() -> void:
 
 	_panel = Panel.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.position = Vector2(-640, -330)
-	_panel.size = Vector2(1280, 660)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.1, 0.08, 0.99)
-	sb.set_corner_radius_all(22)
-	sb.set_border_width_all(2)
-	sb.border_color = Color(0.7, 0.85, 0.55, 0.28)
-	_panel.add_theme_stylebox_override("panel", sb)
+	_panel.size = Vector2(1456, 816)
+	_panel.position = -_panel.size * 0.5
+	_panel.add_theme_stylebox_override("panel", UI.sheet())
 	root.add_child(_panel)
-
-	var title := App.title("图鉴", 40)
-	title.position = Vector2(36, 26)
+	var title := App.title("庭院图鉴", 36, UI.PAPER)
+	title.position = Vector2(38, 20)
 	_panel.add_child(title)
-
-	var sub := Label.new()
-	sub.text = "遇见过的植物与僵尸都会记录在这里"
-	sub.position = Vector2(38, 76)
-	sub.add_theme_font_size_override("font_size", 14)
-	sub.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
-	_panel.add_child(sub)
-
-	_count = Label.new()
-	_count.position = Vector2(38, 100)
-	_count.add_theme_font_size_override("font_size", 13)
-	_count.add_theme_color_override("font_color", Color(0.85, 0.9, 0.6, 0.75))
+	_count = App.title("", 17, UI.GOLD)
+	_count.position = Vector2(40, 75)
 	_panel.add_child(_count)
-
-	_tab_plants = _tab("植物", Vector2(330, 36), func() -> void: _switch("plants"))
-	_tab_zombies = _tab("僵尸", Vector2(430, 36), func() -> void: _switch("zombies"))
-
-	var close := Button.new()
-	close.text = "关闭"
-	close.position = Vector2(1130, 30)
-	close.size = Vector2(116, 44)
-	close.pressed.connect(_close)
-	_panel.add_child(close)
+	_tab_plants = _tab("植物", Vector2(422, 42), func() -> void: _switch("plants"))
+	_tab_zombies = _tab("僵尸", Vector2(572, 42), func() -> void: _switch("zombies"))
+	var guide := App.title("方向键浏览    Q / E 切换分类    Esc 返回", 17, UI.MINT)
+	guide.position = Vector2(838, 54)
+	_panel.add_child(guide)
+	var close := _tab("关闭", Vector2(1282, 42), _close)
+	UI.button(close)
 
 	_scroll = ScrollContainer.new()
-	_scroll.position = Vector2(34, 132)
-	_scroll.size = Vector2(608, 496)
+	_scroll.position = Vector2(34, 120)
+	_scroll.size = Vector2(776, 665)
+	_scroll.follow_focus = true
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_panel.add_child(_scroll)
-
+	var inset := MarginContainer.new()
+	for side in ["top", "bottom", "left", "right"]:
+		inset.add_theme_constant_override("margin_" + side, 4)
+	_scroll.add_child(inset)
 	_grid = GridContainer.new()
 	_grid.columns = COLS
-	_grid.add_theme_constant_override("h_separation", 12)
-	_grid.add_theme_constant_override("v_separation", 12)
-	_scroll.add_child(_grid)
+	_grid.add_theme_constant_override("h_separation", 10)
+	_grid.add_theme_constant_override("v_separation", 7)
+	inset.add_child(_grid)
 
-	var cardPanel := Panel.new()
-	cardPanel.position = Vector2(672, 132)
-	cardPanel.size = Vector2(574, 496)
-	var cs := StyleBoxFlat.new()
-	cs.bg_color = Color(0.09, 0.15, 0.11, 0.92)
-	cs.set_corner_radius_all(16)
-	cs.set_border_width_all(1)
-	cs.border_color = Color(0.75, 0.85, 0.6, 0.18)
-	cardPanel.add_theme_stylebox_override("panel", cs)
-	_panel.add_child(cardPanel)
-
+	var page := Panel.new()
+	page.position = Vector2(836, 120)
+	page.size = Vector2(584, 663)
+	page.add_theme_stylebox_override("panel", UI.box(UI.LEAF, UI.BRASS, 18, 1, 8))
+	_panel.add_child(page)
+	UI.medallion(page, Rect2(109, 15, 366, 366))
 	_icon = PlantIcon.new()
-	_icon.zoom = 1.45
-	_icon.position = Vector2(14, 16)
-	_icon.size = Vector2(250, 250)
-	cardPanel.add_child(_icon)
-
-	_name = Label.new()
-	_name.position = Vector2(286, 22)
-	_name.size = Vector2(272, 44)
-	_name.add_theme_font_size_override("font_size", 28)
-	_name.add_theme_color_override("font_color", App.C["cream"])
-	cardPanel.add_child(_name)
-
-	_tags = Label.new()
-	_tags.position = Vector2(288, 68)
-	_tags.size = Vector2(272, 28)
-	_tags.add_theme_font_size_override("font_size", 14)
-	_tags.add_theme_color_override("font_color", Color(0.85, 0.9, 0.6, 0.85))
-	cardPanel.add_child(_tags)
-
-	_body = Label.new()
-	_body.position = Vector2(288, 106)
-	_body.size = Vector2(270, 190)
-	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body.add_theme_font_size_override("font_size", 15)
-	_body.add_theme_color_override("font_color", Color(1, 1, 1, 0.86))
-	cardPanel.add_child(_body)
-
-	_hint = Label.new()
-	_hint.position = Vector2(24, 292)
-	_hint.size = Vector2(526, 176)
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", 16)
-	_hint.add_theme_color_override("font_color", Color(0.94, 0.86, 0.62, 0.95))
-	cardPanel.add_child(_hint)
-
+	_icon.kind = ""
+	_icon.position = Vector2(94, 26)
+	_icon.size = Vector2(396, 349)
+	_icon.spin = 0.75
+	page.add_child(_icon)
+	_name = _line(page, 383, 30, UI.PAPER)
+	_tags = _line(page, 432, 17, UI.GOLD)
+	_body = _line(page, 475, 17, Color("#edffe3"))
+	_hint = _line(page, 578, 18, UI.MINT)
 	root.visible = false
+
+
+func _line(parent: Control, y: int, font_size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.position = Vector2(27, y)
+	label.size.x = parent.size.x - 54.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_override("font", App.font_bold if font_size > 20 else App.font_body)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", tint)
+	parent.add_child(label)
+	return label
 
 
 func _tab(text: String, pos: Vector2, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.position = pos
-	b.size = Vector2(92, 44)
+	b.size = Vector2(138, 48)
 	b.pressed.connect(cb)
 	_panel.add_child(b)
 	return b
 
 
 func open(which := "plants") -> void:
+	_icon.viewport.msaa_3d = Viewport.MSAA_DISABLED if App.settings.lightweight else Viewport.MSAA_2X
 	root.visible = true
 	_switch(which)
 	set_live(true)
@@ -178,14 +145,27 @@ func _close() -> void:
 func _switch(which: String) -> void:
 	tab = which
 	App.sfx("click", -4.0)
-	# active tab reads bright, the other one dims — never disabled, so it still
-	# looks clickable
-	_tab_plants.modulate = Color(1, 1, 1, 1) if which == "plants" else Color(0.7, 0.73, 0.68, 0.85)
-	_tab_zombies.modulate = Color(1, 1, 1, 1) if which == "zombies" else Color(0.7, 0.73, 0.68, 0.85)
+	UI.button(_tab_plants, which == "plants")
+	UI.button(_tab_zombies, which == "zombies")
+	_tab_plants.text = "植物  %d" % Data.PLANTS.size()
+	_tab_zombies.text = "僵尸  %d" % Data.zombie_kinds().size()
 	var kinds := kinds_in_tab()
-	selected = str(kinds[0])
 	_rebuild_grid(kinds)
-	_select(selected)
+	var index := maxi(0, kinds.find(_last_kind.get(which, "")))
+	(_grid.get_child(index) as Button).grab_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if not root.visible or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	match event.keycode:
+		KEY_Q, KEY_E:
+			_switch("plants" if tab == "zombies" else "zombies")
+		KEY_HOME, KEY_END:
+			(_grid.get_child(0 if event.keycode == KEY_HOME else -1) as Button).grab_focus()
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
 
 func kinds_in_tab() -> Array:
@@ -203,44 +183,69 @@ func kinds_in_tab() -> Array:
 
 func _rebuild_grid(kinds: Array) -> void:
 	for c in _grid.get_children():
-		c.queue_free()
-	var got := 0
+		c.free()
+	var group := ButtonGroup.new()
+	_grid.columns = COLS if tab == "plants" else 3
+	var i := 0
 	for k in kinds:
+		i += 1
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(CARD_W, CARD_H)
+		btn.custom_minimum_size = Vector2(182, 40) if tab == "plants" else Vector2(246, 66)
 		btn.toggle_mode = true
-		var known := App.seen(str(k))
-		var label := str(Data.plant(k)["name"]) if tab == "plants" else str(Data.zombie(k)["name"])
-		btn.text = label
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.disabled = false
-		btn.modulate = Color(1, 1, 1, 1) if known else Color(0.72, 0.76, 0.7, 0.9)
+		btn.button_group = group
+		btn.set_meta("kind", k)
+		btn.text = "%02d   %s" % [i, Data.plant(k)["name"] if tab == "plants" else Data.zombie(k)["name"]]
+		UI.button(btn)
+		btn.add_theme_font_size_override("font_size", 17)
+		if not App.seen(str(k)):
+			btn.add_theme_stylebox_override("normal", UI.box(Color("#183d36"), Color("#366254"), 12))
+			btn.add_theme_color_override("font_color", Color("#b4cec0"))
+		btn.focus_entered.connect(_select.bind(str(k)))
 		btn.pressed.connect(_select.bind(str(k)))
 		_grid.add_child(btn)
-		got += 0 if not known else 1
-	_count.text = "已记录 %d / %d 种" % [App.seen_count(), App.species_total()]
+		# Keep navigation deterministic even before a new tab's first layout pass.
+		if (i - 1) % _grid.columns != 0:
+			var left := _grid.get_child(i - 2) as Button
+			left.focus_neighbor_right = left.get_path_to(btn)
+			btn.focus_neighbor_left = btn.get_path_to(left)
+		if i > _grid.columns:
+			var above := _grid.get_child(i - 1 - _grid.columns) as Button
+			above.focus_neighbor_bottom = above.get_path_to(btn)
+			btn.focus_neighbor_top = btn.get_path_to(above)
+	_scroll.scroll_vertical = 0
+	_count.text = "已记录  %d / %d 种" % [App.seen_count(), App.species_total()]
 
 
 func _select(kind: String) -> void:
+	for item in _grid.get_children():
+		if item.get_meta("kind") == kind:
+			(item as Button).button_pressed = true
+			break
 	selected = kind
+	_last_kind[tab] = kind
 	var known := App.seen(kind)
 	var is_zombie := tab == "zombies"
-	# force a rebuild so the shared viewport switches plant/zombie models
+	if _icon.zombie != is_zombie:
+		_icon.kind = ""
 	_icon.zombie = is_zombie
-	_icon.kind = ""
 	_icon.set_kind(kind)
-	_icon.set_live(known or true)
+	_icon.set_live(root.visible)
 	if not is_zombie:
 		var d: Dictionary = Data.plant(kind)
 		_name.text = str(d["name"])
-		_tags.text = "# " + str(d.get("tags", "")) if known else "# 未遇见"
+		_tags.text = str(d.get("tags", "")) if known else "未遇见"
 		var lines: Array[String] = []
 		if known:
-			lines.append("阳光 %d · 冷却 %.0f 秒 · 生命 %d" % [int(d["cost"]), float(d["recharge"]), int(d["hp"])])
+			lines.append("阳光 %s · 冷却 %s 秒 · 生命 %d" % ["随复制对象" if kind == "imitater" else str(d["cost"]), float(d["recharge"]), int(d["hp"])])
 			if d.has("shot"):
-				lines.append("伤害 %d · 节奏 %.2f 秒" % [int(d["shot"]), float(d.get("cadence", 1.4))])
+				var hits := " × %d" % d["shots"] if int(d.get("shots", 1)) > 1 else ""
+				lines.append("伤害 %d%s · 间隔 %.2f 秒" % [int(d["shot"]), hits, float(d.get("cadence", 1.4))])
+			if d.has("fume"):
+				lines.append("孢子伤害 %d · 间隔 %.2f 秒" % [int(d["fume"]), float(d["cadence"])])
+			if d.has("lob"):
+				lines.append("抛射伤害 %d · 节奏 %.2f 秒" % [int(d["lob"]), float(d["cadence"])])
 			if d.has("melee"):
-				lines.append("近战伤害 %d · 范围 %.1f 格" % [int(d["melee"]), float(d.get("range", 1.9))])
+				lines.append("近战伤害 %d · 节奏 %.2f 秒" % [int(d["melee"]), float(d["cadence"])])
 			if d.has("flame"):
 				lines.append("火焰伤害 %d · 覆盖三行" % int(d["flame"]))
 			if d.has("beam"):
@@ -260,46 +265,21 @@ func _select(kind: String) -> void:
 		if z.has("fly"):
 			feats.append("飞行")
 		if z.has("vault"):
-			feats.append("撑杆跳")
+			feats.append("跳跃")
 		if z.has("smash"):
 			feats.append("砸击")
 		if z.has("summon"):
 			feats.append("召唤伴舞")
 		if z.has("rage_speed"):
 			feats.append("狂暴加速")
-		_tags.text = ("# " + " · ".join(feats)) if known and feats.size() > 0 else "# 未遇见"
+		_tags.text = (" · ".join(feats) if feats else "已遇见") if known else "未遇见"
 		var lines2: Array[String] = []
 		if known:
 			lines2.append("生命 %d · 速度 %.2f" % [int(z["hp"]), float(z["speed"])])
-			lines2.append("啃食伤害 %d / 秒" % int(z["dps"]))
+			if z["dps"] > 0:
+				lines2.append("啃食伤害 %d / 秒" % int(z["dps"]))
 		_body.text = "\n".join(lines2)
-		_hint.text = _zombie_hint(kind) if known else "它在关卡里出现过之后，这里会解锁它的应对方式。"
-
-
-func _zombie_hint(kind: String) -> String:
-	match kind:
-		"cone":
-			return "路障能挡住豌豆，但挡不住爆炸和啃食之外的直接伤害。"
-		"bucket":
-			return "铁桶需要大量豌豆，寒冰射手能拖慢它的脚步。"
-		"flag":
-			return "旗手出现意味着这一波要来了。"
-		"newspaper":
-			return "报纸被打掉之后它会暴走，提前用坚果挡住。"
-		"football":
-			return "橄榄球头盔极硬，用樱桃炸弹或大嘴花处理。"
-		"pole":
-			return "撑杆僵尸会跳过第一株植物，别把坚果放在最前面。"
-		"screendoor":
-			return "铁门抵挡正面攻击，三线射手和大嘴花更可靠。"
-		"balloon":
-			return "气球僵尸飞过植物，只有三叶草或高射植物能拦下来。"
-		"dancer":
-			return "舞王会召唤伴舞，范围伤害是最好答案。"
-		"gargantuar":
-			return "巨人僵尸会砸碎一整格，用小推车或大量输出对付它。"
-		_:
-			return "最普通的僵尸，一只豌豆射手就能解决。"
+		_hint.text = Data.zombie_hint(kind) if known else "它在关卡里出现过之后，这里会解锁它的应对方式。"
 
 
 func set_live(on: bool) -> void:
