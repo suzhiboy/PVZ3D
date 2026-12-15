@@ -8,6 +8,9 @@ shots/
 .vite/
 build/
 
+# Blender numbered save backups, keep the editable .blend source
+*.blend[0-9]*
+
 # internal dev notes & agent memory (not project source)
 .learnings/
 .workbuddy/
